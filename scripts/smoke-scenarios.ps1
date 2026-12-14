@@ -1,7 +1,7 @@
 # Scenarios of the production-JAR smoke test, dot-sourced by prod-smoke.ps1 after common.ps1 and
 # smoke-helpers.ps1. They use its variables ($band, $modProps, $serverDir, $ServerPort, $RconPort,
-# $rconPassword) and run over one boot, with the hook trace on (-Dchunkquota.hookTrace=true):
-#   - /chunkquota answers the mod version over RCON;
+# $rconPassword) and run over one boot, with the hook trace on (-Dchunklimits.hookTrace=true):
+#   - /chunklimits answers the mod version over RCON;
 #   - the headless join client, a vanilla client without the mod, joins, uses a spawn egg and a
 #     block on a block under it, and leaves;
 #   - the test harness works: the join client logs chat click and hover events, the action bar,
@@ -11,18 +11,18 @@
 #     entity add from each source, entity chunk change, entity removal, block placement by a
 #     dispenser. The trace logs each hook once per boot, so a wait proves that the hook was
 #     reached during the boot, not that this step reached it.
-# Then the quota scenarios of smoke-quota.ps1, the action scenarios of smoke-actions.ps1, the
+# Then the limit scenarios of smoke-limits.ps1, the action scenarios of smoke-actions.ps1, the
 # removal scenarios of smoke-removals.ps1 and the marker scenarios of smoke-markers.ps1, and a
 # second boot with a broken config file.
 # Works on Windows PowerShell 5.1 and on PowerShell 7.
 
-. (Join-Path $PSScriptRoot 'smoke-quota.ps1')
+. (Join-Path $PSScriptRoot 'smoke-limits.ps1')
 . (Join-Path $PSScriptRoot 'smoke-actions.ps1')
 . (Join-Path $PSScriptRoot 'smoke-removals.ps1')
 . (Join-Path $PSScriptRoot 'smoke-markers.ps1')
 
 function Get-SmokeServerProperties {
-    # Operators get level 2, the staff level: /chunkquota reload, at level 3, stays refused to them.
+    # Operators get level 2, the staff level: /chunklimits reload, at level 3, stays refused to them.
     # Command blocks, minecarts included, run only when enabled.
     return @('op-permission-level=2', 'enable-command-block=true')
 }
@@ -217,13 +217,13 @@ function Invoke-SmokeScenarios {
     $traceArgs = @("-D$($modProps['mod_id']).hookTrace=true") + $LaunchArgs
     # The removal scenarios log the water sources the level cannot break, and the zombie and the
     # hopper whose drops throw.
-    Invoke-Server -JavaExe $JavaExe -LaunchArgs $traceArgs -Boot 'boot 1: command, join, hooks and quotas' `
+    Invoke-Server -JavaExe $JavaExe -LaunchArgs $traceArgs -Boot 'boot 1: command, join, hooks and limits' `
         -ExpectedModError '/WARN\].*could not break minecraft:water at minecraft:the_end |/ERROR\].* zombies: could not remove minecraft:zombie at minecraft:overworld 4227 200 4003$|/ERROR\].* hoppers: broke minecraft:hopper at minecraft:overworld 4237 201 4013, .*but an error was thrown' -WhileRunning {
         $expected = [regex]::Escape("$($modProps['mod_name']) $($modProps['mod_version'])")
         Invoke-SmokeRcon -Command $modProps['mod_id'] -Pattern "^$expected$" | Out-Null
         Invoke-SmokeJoin -JavaExe $JavaExe
         Invoke-SmokeWorldHooks
-        Invoke-SmokeQuota -JavaExe $JavaExe
+        Invoke-SmokeLimits -JavaExe $JavaExe
     } | Out-Null
     Invoke-SmokeBrokenConfig -JavaExe $JavaExe -LaunchArgs $LaunchArgs
 }

@@ -1,4 +1,4 @@
-# Contributing to Chunk Quota
+# Contributing to Chunk Limits
 
 This file covers branches, commits, pull requests and the checks a change must pass. The behaviour contract is in [docs/SPEC.md](docs/SPEC.md) and the code layout in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 

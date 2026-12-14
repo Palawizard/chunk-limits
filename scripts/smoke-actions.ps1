@@ -1,12 +1,12 @@
 # Action scenarios of the production-JAR smoke test, dot-sourced by smoke-scenarios.ps1 with the
-# same variables; Invoke-SmokeQuota runs them after the quota scenarios, with its two join clients.
+# same variables; Invoke-SmokeLimits runs them after the limit scenarios, with its two join clients.
 # In a fresh chunk, with the refusals of new mobs and of player placements on:
 #   - PlainBot (no op) places a hopper over the limit: refused, the block stays air on the server
 #     and on the client, the client gets its inventory again with the hopper in its hand and an
 #     action bar message, and the server log has the refusal line; StaffBot gets no chat line;
 #   - PlainBot places a door and a bed, two blocks each for a limit of one: refused, both halves
 #     stay air on the server and on the client; a bed across a chunk border is placed;
-#   - StaffBot (op level 2, so chunkquota.bypass) and a fake player place a hopper over the limit:
+#   - StaffBot (op level 2, so chunklimits.bypass) and a fake player place a hopper over the limit:
 #     placed;
 #   - cows summoned by command over the limit are let through; PlainBot's cow egg is refused and
 #     given back, and so is a dispenser's, the second refusal folded into a later line;
@@ -85,7 +85,7 @@ function Invoke-SmokeDenials {
     Invoke-SmokeRcon -Command "kill @e[type=!minecraft:player,x=$x0,y=190,z=$z0,dx=16,dy=40,dz=16]" | Out-Null
     Start-Sleep -Seconds 2
     Write-SmokeConfig $denyRules
-    Invoke-SmokeRcon -Command 'chunkquota reload' -Pattern '^\[Chunk Quota\] Config reloaded: 7 rules' | Out-Null
+    Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 7 rules' | Out-Null
 
     $offset = Get-SmokeLogOffset
     $plainOffset = (Get-JoinBotLog $serverDir 'PlainBot').Length
@@ -147,7 +147,7 @@ function Invoke-SmokeDenials {
     Send-SmokeBotUse -Name 'StaffBot' -X 4196 -Y 199 -Z 4006
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'hoppers' -Count 3
     Assert-SmokeBlock -X 4196 -Y 200 -Z 4006 -Block 'minecraft:hopper'
-    Write-Host '  a player with chunkquota.bypass placed a hopper over the limit'
+    Write-Host '  a player with chunklimits.bypass placed a hopper over the limit'
 
     $fakeOffset = Get-SmokeLogOffset
     $answer = Invoke-SmokeRcon -Command 'cqtest fakeplace 4198 199 4006' -Pattern '^fakeplace '
@@ -242,11 +242,11 @@ function Invoke-SmokeDenialSources {
     # the bypass, and says how many it closed, each with its log line.
     Write-SmokeConfig $sourceRules
     $offset = Get-SmokeLogOffset
-    $answer = Invoke-SmokeRcon -Command 'chunkquota reload' -Pattern '^\[Chunk Quota\] Config reloaded: 7 rules, \d+ incidents? closed by the new config'
+    $answer = Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 7 rules, \d+ incidents? closed by the new config'
     $closed = [int][regex]::Match($answer, 'rules, (\d+) incident').Groups[1].Value
     $log = (Get-ServerLogText $serverDir).Substring($offset)
-    if ($log -notmatch '\[Chunk Quota\] #\d+ hoppers closed at 4/2 in minecraft:overworld chunk 262 250') { throw 'The reload did not log the close of the hopper incident.' }
-    $logged = [regex]::Matches($log, '\[Chunk Quota\] #\d+ \S+ closed at ').Count
+    if ($log -notmatch '\[Chunk Limits\] #\d+ hoppers closed at 4/2 in minecraft:overworld chunk 262 250') { throw 'The reload did not log the close of the hopper incident.' }
+    $logged = [regex]::Matches($log, '\[Chunk Limits\] #\d+ \S+ closed at ').Count
     if ($logged -ne $closed) { throw "The reload answered $closed incidents closed and logged $logged." }
     Write-Host "  a reload without the hoppers rule closed $closed incidents, the hopper one among them, each logged"
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'cows' -Count 3
@@ -263,8 +263,8 @@ function Invoke-SmokeDenialSources {
     Invoke-SmokeRcon -Command 'setblock 4193 200 4002 minecraft:dispenser[facing=east]{Items:[{Slot:0b,id:"minecraft:oak_boat",count:1}]}' -Pattern 'Changed the block' | Out-Null
     Invoke-SmokeRcon -Command 'setblock 4193 201 4002 minecraft:redstone_block' -Pattern 'Changed the block' | Out-Null
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'boats' -Count 1
-    Wait-SmokeLog -Offset $offset -Pattern "\[Chunk Quota\] #\d+ stands 1/0 at minecraft:overworld 4201 200 4010, chunk 262 250" | Out-Null
-    Wait-SmokeLog -Offset $offset -Pattern "\[Chunk Quota\] #\d+ boats 1/0 at minecraft:overworld \d+ \d+ \d+, chunk 262 250" | Out-Null
+    Wait-SmokeLog -Offset $offset -Pattern "\[Chunk Limits\] #\d+ stands 1/0 at minecraft:overworld 4201 200 4010, chunk 262 250" | Out-Null
+    Wait-SmokeLog -Offset $offset -Pattern "\[Chunk Limits\] #\d+ boats 1/0 at minecraft:overworld \d+ \d+ \d+, chunk 262 250" | Out-Null
     if ((Get-ServerLogText $serverDir).Substring($offset) -match 'Refused \d+ (stands|boats)') { throw "A non-mob entity was refused: $($matches[0])" }
     Write-Host '  an armor stand placed by a player and a boat from a dispenser were let through over a limit of 0'
 
@@ -333,7 +333,7 @@ function Invoke-SmokeVillage {
     # A village the world has not generated yet: world generation adds its villagers as new mobs,
     # and none of them is refused with a limit of 0.
     Write-SmokeConfig $sourceRules
-    Invoke-SmokeRcon -Command 'chunkquota reload' -Pattern '^\[Chunk Quota\] Config reloaded: 7 rules' | Out-Null
+    Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 7 rules' | Out-Null
     $found = Invoke-SmokeRcon -Command 'locate structure #minecraft:village' -Pattern 'nearest|Could not find'
     $at = [regex]::Match($found, 'at \[(-?\d+), ~, (-?\d+)\]')
     if (-not $at.Success) { throw "No village found: $found" }
@@ -349,7 +349,7 @@ function Invoke-SmokeVillage {
             if ((Get-Date) -gt $deadline) { throw "The village at $vx $vz has no villager 90 s after forceload add." }
             Start-Sleep -Seconds 1
         }
-        Wait-SmokeLog -Offset $offset -Pattern '\[Chunk Quota\] #\d+ villagers \d+/0 at minecraft:overworld' -Seconds 30 | Out-Null
+        Wait-SmokeLog -Offset $offset -Pattern '\[Chunk Limits\] #\d+ villagers \d+/0 at minecraft:overworld' -Seconds 30 | Out-Null
         if ((Get-ServerLogText $serverDir).Substring($offset) -match 'Refused \d+ villagers') { throw "World generation had villagers refused: $($matches[0])" }
     } finally {
         Invoke-SmokeRcon -Command "forceload remove $area" | Out-Null

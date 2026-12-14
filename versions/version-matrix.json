@@ -11,7 +11,7 @@
       "declaredRange": "[1.21.1]",
       "java": 21,
       "loaders": {
-        "neoforge": { "path": "versions/1.21.1-neoforge", "artifact": "chunk-quota-1.21.1-neoforge", "gradleJava": 25 }
+        "neoforge": { "path": "versions/1.21.1-neoforge", "artifact": "chunk-limits-1.21.1-neoforge", "gradleJava": 25 }
       }
     }
   ]

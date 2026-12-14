@@ -1,4 +1,4 @@
-[08déc.2026 08:50:10.079] [modloading-worker-0/INFO] [chunkquota/]: [chunkquota] loaded on neoforge, band 1.21-1.21.4
+[08déc.2026 08:50:10.079] [modloading-worker-0/INFO] [chunklimits/]: [chunklimits] loaded on neoforge, band 1.21-1.21.4
 [08déc.2026 08:50:11.697] [Server thread/INFO] [net.minecraft.server.dedicated.DedicatedServer/]: Starting minecraft server version 1.21.1
 [08déc.2026 08:50:11.789] [Server thread/WARN] [net.minecraft.server.dedicated.DedicatedServer/]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
 [08déc.2026 08:50:11.789] [Server thread/WARN] [net.minecraft.server.dedicated.DedicatedServer/]: The server will make no attempt to authenticate usernames. Beware.

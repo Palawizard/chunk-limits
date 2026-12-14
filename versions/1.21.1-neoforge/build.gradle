@@ -13,7 +13,7 @@ neoForge {
     version = project.neo_version
 
     mods {
-        chunkquota {
+        chunklimits {
             sourceSet sourceSets.main
         }
     }

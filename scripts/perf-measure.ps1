@@ -68,7 +68,7 @@ function Initialize-PerfServer {
         "rcon.port=$RconPort"
         "rcon.password=$password"
         'level-name=perfworld'
-        'level-seed=chunkquota-perf'
+        'level-seed=chunklimits-perf'
         'view-distance=10'
         'simulation-distance=10'
         'spawn-protection=0'

@@ -127,14 +127,14 @@ try {
     # Lines of a real smoke boot (NeoForge 1.21.1, 2026-12-08): the mod's loaded line, the
     # offline mode warnings, the join and the RCON stop up to the save. Each case breaks one part.
     $bootLog = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'fixtures/neoforge-1.21.1-boot.log') -Raw
-    $loaded = '[chunkquota] loaded on neoforge, band 1.21-1.21.4'
+    $loaded = '[chunklimits] loaded on neoforge, band 1.21-1.21.4'
     # The timestamp of the fixture's first line, for the warning lines the cases add.
     $stamp = (($bootLog -split ' ')[0..1]) -join ' '
     function Get-LikeLiteral([string]$Text) { [System.Management.Automation.WildcardPattern]::Escape($Text) }
     function Get-Verdict {
         param([hashtable]$Change = @{})
         $verdictArgs = @{
-            Log = $bootLog; ModId = 'chunkquota'; ExpectedLine = $loaded; Started = $true; StopSent = $true
+            Log = $bootLog; ModId = 'chunklimits'; ExpectedLine = $loaded; Started = $true; StopSent = $true
             Killed = $false; ExitCode = 0; LastRconError = $null; TimeoutMinutes = 10
             StdoutPath = (Join-Path $dir 'stdout.log'); StderrPath = (Join-Path $dir 'stderr.log')
         }
@@ -150,20 +150,20 @@ try {
 
     $verdict = Get-Verdict
     Assert-That ((@($verdict.Problems).Count -eq 0) -and ($verdict.LoadedLine.EndsWith($loaded))) 'Get-SmokeVerdict passes a clean boot and finds the loaded line'
-    Test-OneProblem @{ Log = $bootLog.Replace($loaded, '[chunkquota] starting') } "*no '$(Get-LikeLiteral $loaded)' line*" 'Get-SmokeVerdict fails a boot without the loaded line'
+    Test-OneProblem @{ Log = $bootLog.Replace($loaded, '[chunklimits] starting') } "*no '$(Get-LikeLiteral $loaded)' line*" 'Get-SmokeVerdict fails a boot without the loaded line'
     Test-OneProblem @{ StopSent = $false; LastRconError = 'Connection refused' } '*could not be stopped over RCON: Connection refused' 'Get-SmokeVerdict fails a server RCON could not stop'
     Test-OneProblem @{ Killed = $true; ExitCode = 137 } '*did not exit within 60 s*' 'Get-SmokeVerdict fails a server killed after the stop command'
     Test-OneProblem @{ ExitCode = 1 } '*exited with code 1 after the stop command*' 'Get-SmokeVerdict fails a non-zero exit code'
     Test-OneProblem @{ Log = $bootLog.Replace('All dimensions are saved', 'Saving chunks') } '*did not finish saving*' 'Get-SmokeVerdict fails a boot that did not save the world'
     $modWarnings = @(
-        "[modloading-worker-0/WARN] [chunkquota/]: config file is invalid",
-        "[main/ERROR] [net.neoforged.fml.loading.moddiscovery.ModFileParser/]: mod:chunkquota has no pack.mcmeta",
-        "[main/WARN] [mixin/]: Error loading class from chunkquota.mixins.json"
+        "[modloading-worker-0/WARN] [chunklimits/]: config file is invalid",
+        "[main/ERROR] [net.neoforged.fml.loading.moddiscovery.ModFileParser/]: mod:chunklimits has no pack.mcmeta",
+        "[main/WARN] [mixin/]: Error loading class from chunklimits.mixins.json"
     )
     foreach ($warning in $modWarnings) {
         Test-OneProblem @{ Log = "$bootLog$stamp $warning" } "*about the mod: *$(Get-LikeLiteral $warning)" "Get-SmokeVerdict fails on '$warning'"
     }
-    $configError = "[Server thread/ERROR] [chunkquota/]: [chunkquota] config error, defaults in use (notify only): rules must be a list of rules"
+    $configError = "[Server thread/ERROR] [chunklimits/]: [chunklimits] config error, defaults in use (notify only): rules must be a list of rules"
     $expected = Get-Verdict @{ Log = "$bootLog$stamp $configError"; ExpectedModError = 'config error, defaults in use' }
     Assert-That (@($expected.Problems).Count -eq 0) 'Get-SmokeVerdict passes the mod error the boot expects'
     Test-OneProblem @{ Log = "$bootLog$stamp $configError$([Environment]::NewLine)$stamp $($modWarnings[0])"; ExpectedModError = 'config error, defaults in use' } `
