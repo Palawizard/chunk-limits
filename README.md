@@ -6,46 +6,97 @@
 [![Loader](https://img.shields.io/badge/Loader-NeoForge-2d6a4f)](docs/SUPPORT.md)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-In development. There is no release yet.
+Farms and builds that pile hundreds of animals, hoppers or spawners into one chunk slow a server down. Chunk Quota counts entities and blocks per chunk against limits you set, and tells staff when a chunk goes over one, with the coordinates and a button that teleports them there.
 
-## What it will do
+By default it only reports. Refusing new mobs, refusing blocks placed by players, and removing the excess are separate actions that stay off until you turn them on in the config.
 
-Farms and builds that pile hundreds of animals, hoppers or spawners into one chunk slow a server down. Chunk Quota will count entities and blocks per chunk against limits you set, and tell staff when a chunk goes over one, with the coordinates and a button that teleports them there.
+- Limits on entity types, entity tags, mob categories, blocks, block tags and every block with a block entity.
+- One alert per chunk and rule, with `[Teleport]` and `[Show]` buttons; `[Show]` outlines what is counted, for the staff member who clicked only.
+- Named, tamed and leashed entities, and entities carrying a player, are never counted or removed.
+- Required on the server only. Vanilla clients join.
+- Adds no blocks, items or registry entries. No dependencies beyond the loader.
 
-By default it will only report. Refusing new mobs, refusing blocks placed by players, or removing the excess are separate actions that stay off until you turn them on in the config. Removed entities and broken blocks drop what they carry, unless the `doEntityDrops` or `doTileDrops` game rule is off.
+## Installation
 
-Removal has limits worth knowing before you turn it on:
+1. Download the JAR that matches your Minecraft version and loader from the [releases](https://github.com/Palawizard/chunk-quota/releases) (see [docs/SUPPORT.md](docs/SUPPORT.md)).
+2. Put it in the server's `mods` folder.
+3. Start the server. It writes `config/chunkquota.json` with the starter rules below.
+
+## Starter rules
+
+The config shipped with the mod only alerts. Change the limits, remove rules or add your own in `config/chunkquota.json`, then run `/chunkquota reload`.
+
+| Rule | Counts | Limit per chunk |
+|---|---|---|
+| `hoppers` | `minecraft:hopper` | 48 |
+| `spawners` | `minecraft:spawner` | 8 |
+| `farm-animals` | cows, mooshrooms, sheep, pigs, chickens, goats, rabbits | 60 |
+| `villagers` | `minecraft:villager` | 40 |
+| `armor-stands` | `minecraft:armor_stand` | 32 |
+| `item-frames` | item frames and glow item frames | 64 |
+| `block-entities` | every block with a block entity | 1024 |
+
+A rule looks like this:
+
+```json
+{"name": "hoppers", "kind": "blocks", "targets": ["minecraft:hopper"], "limit": 48}
+```
+
+`kind` is `entities` or `blocks`. Entity targets are entity type ids, entity type tags (`#minecraft:skeletons`) and mob categories (`monster`, `creature`, `ambient`, `axolotls`, `underground_water_creature`, `water_creature`, `water_ambient`, `misc`). Block targets are block ids, block tags and `block_entities`. An optional `dimensions` list limits a rule to some dimensions. A block or entity can match several rules, and each rule counts it. `/chunkquota status` names the ids and tags of the config that match nothing the game knows.
+
+## Actions
+
+Each action is off until you set its `enabled` to `true` under `actions` in the config.
+
+| Action | What it does |
+|---|---|
+| `denyEntities` | Refuses a new mob that would put a chunk over an entity limit: natural spawns, spawners, breeding, spawn eggs (given back), dispensers and other mods. Mobs from commands, world generation, portals, conversions, buckets, raids and trial spawners are let through (full list in the SPEC). |
+| `denyBlocks` | Refuses a block a player places over a block limit. The block stays in their hand and they see `Hopper limit reached in this chunk (32)` in the action bar. Players with `chunkquota.bypass` are never refused. |
+| `removeEntities` | Every 60 s, and when a chunk loads, removes the entities over the limit. They drop what they carry, and vehicles and decorations drop as items. |
+| `removeBlocks` | In the same pass, breaks the blocks over the limit, highest first, with their drops and contents. |
+
+Removal is capped at 50 entities and 16 blocks a pass, and 20 actions a minute for the whole server. Every action is logged and reported to staff. The ender dragon and the wither are never refused or removed. Drops follow the `doEntityDrops` and `doTileDrops` game rules.
+
+Before you turn removal on, note that:
 
 - It does not know who placed what. It breaks the highest blocks first and removes entities in a fixed order, so anyone who adds blocks or entities to a chunk can push someone else's over the limit. Turn on the matching refusal where there is one (vehicles and decorations are never refused), and name the entities you want to keep.
 - A block whose loot is empty drops its own item, so a rule on spawners or other blocks players cannot get in survival can hand those items out.
 - Machines from other mods: some only drop their inventory when a player breaks them, and lose it when the mod breaks them. Keep them out of your block rules while block removal is on.
 
-- Limits on entity types, entity tags, mob categories, blocks, block tags and every block with a block entity.
-- Named, tamed and leashed entities are never counted or removed.
-- Required on the server only. Vanilla clients join.
-- Adds no blocks, items or registry entries. No dependencies beyond the loader.
+## Commands
 
-The planned behaviour is in [docs/SPEC.md](docs/SPEC.md).
+| Command | Does |
+|---|---|
+| `/chunkquota` | Shows the mod version |
+| `/chunkquota status` | Config state, counts and open incidents |
+| `/chunkquota list [page]` | Incidents, newest first, 10 a page |
+| `/chunkquota here` | Every rule with its count and limit in your chunk |
+| `/chunkquota top [rule]` | The 10 loaded chunks with the highest count against the limit, for one rule or all |
+| `/chunkquota tp <id>` | Teleports you to an incident |
+| `/chunkquota show <id>` / `show off` | Outlines what an incident counts, for you only, for 60 s |
+| `/chunkquota alerts on\|off` | Turns your alerts on or off until the next restart |
+| `/chunkquota reload` | Reads the config again |
 
-## Installation
+Clients from Minecraft 1.21.6 ask for confirmation before they run a clicked command that needs a permission level above 0, so the `[Teleport]` and `[Show]` buttons open a confirmation screen on those clients.
 
-Once a release is out:
+## Permissions
 
-1. Download the JAR that matches your Minecraft version and loader (see [docs/SUPPORT.md](docs/SUPPORT.md)).
-2. Put it in the server's `mods` folder.
-3. Start the server.
+| Node | Default |
+|---|---|
+| `chunkquota.alerts` | op level 2 |
+| `chunkquota.command.<subcommand>` | op level 2, op level 3 for `reload` |
+| `chunkquota.bypass` | op level 2 |
 
-## Usage
-
-`/chunkquota` shows the mod version. It needs permission level 2.
+The nodes go through the loader's permission API, so LuckPerms and other permission mods can grant them.
 
 ## Documentation
 
-- [docs/SPEC.md](docs/SPEC.md): rules, alerts, actions, commands and configuration
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): code layout
+- [docs/SPEC.md](docs/SPEC.md): rules, alerts, actions, commands and configuration in full
 - [docs/SUPPORT.md](docs/SUPPORT.md): supported versions and loaders
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): code layout and performance measurements
 - [docs/TESTING.md](docs/TESTING.md): test strategy
 - [docs/DECISIONS.md](docs/DECISIONS.md): decision records
+- [CHANGELOG.md](CHANGELOG.md)
 - [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## License
