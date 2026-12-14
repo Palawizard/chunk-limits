@@ -1,0 +1,27 @@
+# Changelog
+
+All notable changes to Chunk Quota are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+First release, for Minecraft 1.21.1 on NeoForge.
+
+### Added
+
+- Per-chunk limits on entity types, entity type tags, mob categories, blocks, block tags and every block with a block entity, optionally per dimension.
+- Live counts: blocks counted when a chunk loads and on every block change, entities on every add, removal and chunk change, and a bounded recount of the loaded chunks every 5 minutes.
+- Incidents, one per chunk over a rule's limit, kept in memory and logged when they open and close.
+- Staff alerts with the rule, the count, the dimension and the coordinates, a `[Teleport]` and a `[Show]` button, a cooldown per chunk and rule, and a server-wide cap of lines per minute.
+- `/chunkquota status`, `list`, `here`, `top`, `tp`, `show`, `show off`, `alerts on|off` and `reload`.
+- Markers sent to one staff member only: glowing outlines around the counted blocks and entities of an incident and a label with its count, removed after 60 s.
+- Actions, all off by default: refuse new mobs over an entity limit, refuse blocks placed by players over a block limit, remove the excess entities and break the excess blocks, with their drops, capped per pass and per minute.
+- Permission nodes `chunkquota.alerts`, `chunkquota.command.<subcommand>` and `chunkquota.bypass` through the loader's permission API, with op level defaults.
+- `config/chunkquota.json` with starter rules on hoppers, spawners, farm animals, villagers, armor stands, item frames and block entities, which only alert.
+
+### Known limitations
+
+- Removal does not know who placed what: anyone who adds blocks or entities to a chunk can push someone else's over the limit.
+- Machines from other mods that only drop their inventory when a player breaks them lose it when the mod breaks them.
+- Clients from Minecraft 1.21.6 ask for confirmation before running the commands behind the `[Teleport]` and `[Show]` buttons.
+
+[Unreleased]: https://github.com/Palawizard/chunk-quota/commits/dev
