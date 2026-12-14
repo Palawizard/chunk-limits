@@ -14,6 +14,8 @@ Work happens on a branch named `type/short-description` in kebab-case, created f
 
 Merged branches are deleted automatically, except `main` and `dev`.
 
+Releases follow [docs/release-checklist.md](docs/release-checklist.md): `main` is fast-forwarded to `dev`, and a `v<version>` tag publishes to GitHub, Modrinth and CurseForge.
+
 ## Commits
 
 Commits follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/):
