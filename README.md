@@ -14,7 +14,7 @@
   <img src="docs/assets/show.png" alt="Gold boxes on the cows of a chunk over its farm-animals limit, drawn by /chunklimits show" width="820">
 </p>
 
-Farms and builds that pile hundreds of animals, hoppers or spawners into one chunk slow a server down. Chunk Limits counts entities and blocks per chunk against limits you set, and tells staff when a chunk goes over one, with the coordinates and a button that teleports them there.
+Chunk Limits is a server-side Minecraft mod that sets per-chunk limits on entities, mobs and blocks. Farms and builds that pile hundreds of animals, hoppers or spawners into one chunk slow a server down. The mod counts entities and blocks per chunk against limits you set, and tells staff when a chunk goes over one, with the coordinates and a button that teleports them there.
 
 By default it only reports. Refusing new mobs, refusing blocks placed by players, and removing the excess are separate actions that stay off until you turn them on in the config.
 
@@ -23,6 +23,8 @@ By default it only reports. Refusing new mobs, refusing blocks placed by players
 - Named, tamed and leashed entities, and entities carrying a player, are never counted or removed.
 - Required on the server only. Vanilla clients join.
 - Adds no blocks, items or registry entries. No dependencies beyond the loader.
+
+Paper and Spigot servers have plugins for this, such as ChunkSpawnerLimiter and Insights. Chunk Limits is a mod for modded servers. It is in beta: 0.1.0 runs on NeoForge 1.21.1, Forge 1.20.1 comes in 0.1.1, then Fabric.
 
 ## Installation
 
