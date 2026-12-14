@@ -12,7 +12,7 @@ ${mod_description}
 '''
 
 [[mixins]]
-config = "chunkquota.mixins.json"
+config = "chunklimits.mixins.json"
 
 [[dependencies.${mod_id}]]
 modId = "neoforge"

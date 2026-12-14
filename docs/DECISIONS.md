@@ -1,6 +1,6 @@
 # Decisions
 
-Architecture decision records for Chunk Quota. Each record has a status: Proposed, Accepted or Superseded. New records are added at the end. A decision that changes gets a new record, and the old one is marked "Superseded by ADR-x".
+Architecture decision records for Chunk Limits (Chunk Quota before ADR-004). Each record has a status: Proposed, Accepted or Superseded. New records are added at the end. A decision that changes gets a new record, and the old one is marked "Superseded by ADR-x".
 
 ## ADR-001: Stack and build layout
 
@@ -45,3 +45,15 @@ Status: Accepted (2026-12-07).
 Decision: 0.1.0 ships for NeoForge 1.21.1 only, and 0.1.1 adds Forge 1.20.1. The Forge band is created when it is ported. Fabric 1.20.1 and 1.21.1 follow, then 26.x up to the latest release, all before 1.0.0.
 
 Why: these two bands hold most modded servers and modpacks, and starting with one band keeps the first release small. Clock Warden uses the same bands so both mods release on the same layout.
+
+## ADR-004: Renamed from Chunk Quota to Chunk Limits
+
+Status: Accepted (2026-12-14).
+
+Context: server owners look for this kind of mod with words like "chunk limit", "entity limit" and "block limit". On Modrinth, a test on 2026-12-14 found that words present only in a project's description do not bring it up in search, while its title and summary do. Nothing was released under the old name.
+
+Decision: before 0.1.0, the mod becomes Chunk Limits: mod id `chunklimits`, package `fr.palawi.chunklimits`, command `/chunklimits`, permission nodes `chunklimits.*`, config file `config/chunklimits.json`, repository `chunk-limits`. ADR-001 to ADR-003 keep the old name as written.
+
+Options considered: keeping Chunk Quota and putting the search words in the summary only; a store title with a subtitle ("Chunk Quota: Entity & Block Limits") that would not match the JAR and the commands.
+
+Consequences: the name is close to ChunkLimiter and Block Limits on the stores; the summary and description say what sets this mod apart (staff alerts, notify only by default).

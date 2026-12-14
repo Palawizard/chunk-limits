@@ -11,7 +11,7 @@ version = project.mod_version
 group = project.mod_group
 
 base {
-    archivesName = "chunk-quota-${project.minecraft_version}-${project.loader_name}"
+    archivesName = "chunk-limits-${project.minecraft_version}-${project.loader_name}"
 }
 
 java {
@@ -64,7 +64,7 @@ tasks.withType(AbstractArchiveTask).configureEach {
 tasks.withType(Jar).configureEach {
     manifest {
         attributes(
-                'Implementation-Title': 'chunk-quota',
+                'Implementation-Title': 'chunk-limits',
                 'Implementation-Version': project.version,
                 'Minecraft-Version': project.minecraft_version,
                 'Loader-Name': project.loader_name

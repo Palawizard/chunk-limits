@@ -1,5 +1,5 @@
 # Removal scenarios of the production-JAR smoke test, dot-sourced by smoke-scenarios.ps1 with the
-# same variables; Invoke-SmokeQuota runs them after the action scenarios of smoke-actions.ps1.
+# same variables; Invoke-SmokeLimits runs them after the action scenarios of smoke-actions.ps1.
 # In the chunk east of the action scenarios, a scene built with the removals off, which a reload
 # turns on:
 #   - 40 hoppers over a limit of 32: the 8 of the top row are broken, the hopper items and their
@@ -61,7 +61,7 @@ function Invoke-SmokeRemovals {
     Invoke-SmokeRcon -Command "fill $x0 200 $z0 $($x0 + 15) 210 $($z0 + 15) minecraft:air" -Pattern 'Successfully filled|No blocks were filled' | Out-Null
     Invoke-SmokeRcon -Command "kill @e[type=!minecraft:player,x=$x0,y=190,z=$z0,dx=16,dy=40,dz=16]" | Out-Null
     Write-SmokeConfig (Get-SmokeRemovalRules -Remove $false)
-    Invoke-SmokeRcon -Command 'chunkquota reload' -Pattern '^\[Chunk Quota\] Config reloaded: 7 rules' | Out-Null
+    Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 7 rules' | Out-Null
 
     # 32 hoppers and 32 glass blocks on the ground, far from the 8 of each placed one block higher,
     # whose drops would otherwise fall into a hopper.
@@ -101,13 +101,13 @@ function Invoke-SmokeRemovals {
     Invoke-SmokeRcon -Command "$end run fill 1000 63 1000 1005 64 1002 minecraft:stone" -Pattern 'Successfully filled' | Out-Null
     $waterOffset = Get-SmokeLogOffset
     Invoke-SmokeRcon -Command "$end run fill 1001 64 1001 1004 64 1001 minecraft:water" -Pattern 'Successfully filled' | Out-Null
-    Wait-SmokeLog -Offset $waterOffset -Pattern '\[Chunk Quota\] #\d+ water 3/2 at minecraft:the_end ' | Out-Null
+    Wait-SmokeLog -Offset $waterOffset -Pattern '\[Chunk Limits\] #\d+ water 3/2 at minecraft:the_end ' | Out-Null
 
     $offset = Get-SmokeLogOffset
     $removalOffset = $offset
     $staffOffset = (Get-JoinBotLog $serverDir 'StaffBot').Length
     Write-SmokeConfig (Get-SmokeRemovalRules -Remove $true)
-    Invoke-SmokeRcon -Command 'chunkquota reload' -Pattern '^\[Chunk Quota\] Config reloaded: 7 rules' | Out-Null
+    Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 7 rules' | Out-Null
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'hoppers' -Count 32
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'glass' -Count 32
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'cows' -Count 30
@@ -149,7 +149,7 @@ function Invoke-SmokeRemovals {
     if ($cowDrops -ne 'items') { throw "The removed cows dropped loot: $cowDrops" }
     $staff = (Get-JoinBotLog $serverDir 'StaffBot').Substring($staffOffset)
     foreach ($pattern in 'hoppers 32/32: broke 8 blocks at', 'glass 32/32: broke 8 blocks at', 'cows 30/30: removed 10 entities at', 'minecarts 0/0: removed 1 entity at', 'zombies 0/0: removed 1 entity at') {
-        if ($staff -notmatch "chat: \[Chunk Quota\] #\d+ $pattern") { throw "StaffBot got no '$pattern' line." }
+        if ($staff -notmatch "chat: \[Chunk Limits\] #\d+ $pattern") { throw "StaffBot got no '$pattern' line." }
     }
     Write-Host '  the removals broke the 8 top hoppers and glass blocks with their drops and contents, removed 10 of 40 cows without loot, a chest minecart with its items and a zombie with its picked-up sword, and left the wither, each pass with one staff line'
 
@@ -157,7 +157,7 @@ function Invoke-SmokeRemovals {
     # of the order still count, and 3 more put the chunk over. The pass meets the named ones first
     # and takes them out of the count, which ends the excess without removing a cow.
     Write-SmokeConfig (Get-SmokeRemovalRules -Remove $true -Recount 3600)
-    Invoke-SmokeRcon -Command 'chunkquota reload' -Pattern '^\[Chunk Quota\] Config reloaded: 7 rules' | Out-Null
+    Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 7 rules' | Out-Null
     $offset = Get-SmokeLogOffset
     for ($i = 1; $i -le 3; $i++) {
         Invoke-SmokeRcon -Command "data merge entity 80000000-0000-0000-0000-00010000000$i {CustomName:'`"kept`"'}" -Pattern 'Modified entity data' | Out-Null
@@ -215,7 +215,7 @@ function Invoke-SmokeLoadRemoval {
     $x = 4320
     $z = 3840
     Write-SmokeConfig (Get-SmokeRemovalRules -Remove $false -CowLimit 2)
-    Invoke-SmokeRcon -Command 'chunkquota reload' -Pattern '^\[Chunk Quota\] Config reloaded: 7 rules' | Out-Null
+    Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 7 rules' | Out-Null
     Invoke-SmokeRcon -Command "forceload add $x $z" -Pattern '^Marked chunk' | Out-Null
     Wait-SmokeLoaded @("$x 200 $z")
     Invoke-SmokeRcon -Command "kill @e[type=minecraft:cow,x=$x,y=-64,z=$z,dx=16,dy=400,dz=16]" | Out-Null
@@ -235,7 +235,7 @@ function Invoke-SmokeLoadRemoval {
     Wait-SmokeCount -X $x -Z $z -Rule 'cows' -Count 0 -Seconds 60
     $offset = Get-SmokeLogOffset
     Write-SmokeConfig (Get-SmokeRemovalRules -Remove $true -Seconds 3600 -CowLimit 2)
-    Invoke-SmokeRcon -Command 'chunkquota reload' -Pattern '^\[Chunk Quota\] Config reloaded: 7 rules' | Out-Null
+    Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 7 rules' | Out-Null
     try {
         Invoke-SmokeRcon -Command "forceload add $x $z" -Pattern '^Marked chunk' | Out-Null
         Wait-SmokeLoaded @("$x 200 $z")

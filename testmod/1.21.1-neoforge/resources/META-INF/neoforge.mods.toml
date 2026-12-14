@@ -5,7 +5,7 @@ license = "MIT"
 [[mods]]
 modId = "cqtest"
 version = "0.0.0"
-displayName = "Chunk Quota test mod (dev only)"
+displayName = "Chunk Limits test mod (dev only)"
 description = '''
-Server-side helpers for the Chunk Quota smoke tests. Never published.
+Server-side helpers for the Chunk Limits smoke tests. Never published.
 '''
