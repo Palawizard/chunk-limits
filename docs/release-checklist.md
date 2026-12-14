@@ -7,7 +7,7 @@ The version lives in the repository, and pushing a `v<version>` tag publishes ev
 - Create the Modrinth and CurseForge projects.
 - Store their ids in the repository variables `MODRINTH_ID` and `CURSEFORGE_ID`.
 - Create the `release` environment, limited to the `dev` and `main` branches and to tags matching `v*` (Settings > Environments, deployment branches and tags: selected, branch rules `dev` and `main`, tag rule `v*`).
-- Set the secrets `MODRINTH_TOKEN` and `CURSEFORGE_TOKEN` in that environment with `gh secret set <name> --env release --body "<token>"` or from a file, not by pasting into the hidden prompt, which can store an empty value. Never commit them. The Modrinth token needs the scopes Read user data, Read projects, Create versions, Read versions and Write versions. The CurseForge upload token comes from `legacy.curseforge.com/account/api-tokens`.
+- Set the secrets `MODRINTH_TOKEN` and `CURSEFORGE_TOKEN` in that environment from a file, `gh secret set <name> --env release < <file>`, then delete the file. Do not pass the token with `--body`, which leaves it in the shell history, nor paste it into the hidden prompt, which can store an empty value. Never commit them. The Modrinth token needs the scopes Read user data, Read projects, Create versions, Read versions and Write versions. The CurseForge upload token comes from `legacy.curseforge.com/account/api-tokens`.
 - Prove the values: `gh workflow run ci.yml --ref dev`, then check that the `Check the release settings` job of that run passed. `gh secret list` only shows that a name exists.
 - Modrinth categories must describe the mod accurately.
 
