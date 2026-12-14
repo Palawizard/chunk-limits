@@ -50,7 +50,7 @@ Why: these two bands hold most modded servers and modpacks, and starting with on
 
 Status: Accepted (2026-12-14).
 
-Context: server owners look for this kind of mod with words like "chunk limit", "entity limit" and "block limit". Modrinth only searches the title and the summary, so a title with those words is found for them. Nothing was released under the old name.
+Context: server owners look for this kind of mod with words like "chunk limit", "entity limit" and "block limit". On Modrinth, a test on 2026-12-14 found that words present only in a project's description do not bring it up in search, while its title and summary do. Nothing was released under the old name.
 
 Decision: before 0.1.0, the mod becomes Chunk Limits: mod id `chunklimits`, package `fr.palawi.chunklimits`, command `/chunklimits`, permission nodes `chunklimits.*`, config file `config/chunklimits.json`, repository `chunk-limits`. ADR-001 to ADR-003 keep the old name as written.
 
