@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/logo.svg" alt="Chunk Quota" width="120" height="120">
+</p>
+
 # Chunk Quota
 
 ### Per-chunk limits on entities and blocks for Minecraft servers, with staff alerts
@@ -5,6 +9,10 @@
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21.1-62B47A?logo=minecraft&logoColor=white)](docs/SUPPORT.md)
 [![Loader](https://img.shields.io/badge/Loader-NeoForge-2d6a4f)](docs/SUPPORT.md)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+<p align="center">
+  <img src="docs/assets/show.png" alt="Gold boxes on the cows of a chunk over its farm-animals limit, drawn by /chunkquota show" width="820">
+</p>
 
 Farms and builds that pile hundreds of animals, hoppers or spawners into one chunk slow a server down. Chunk Quota counts entities and blocks per chunk against limits you set, and tells staff when a chunk goes over one, with the coordinates and a button that teleports them there.
 
