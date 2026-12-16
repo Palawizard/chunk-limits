@@ -4,7 +4,7 @@ Architecture decision records for Chunk Limits (Chunk Quota before ADR-004). Eac
 
 ## ADR-001: Stack and build layout
 
-Status: Accepted (2026-12-08).
+Status: Accepted (2026-12-08). Amended by ADR-005: no Modrinth publishing.
 
 Context: a server-side mod for Forge, NeoForge and Fabric over several Minecraft versions, by a solo maintainer who already ships other multi-version server mods with this layout.
 
@@ -57,3 +57,11 @@ Decision: before 0.1.0, the mod becomes Chunk Limits: mod id `chunklimits`, pack
 Options considered: keeping Chunk Quota and putting the search words in the summary only; a store title with a subtitle ("Chunk Quota: Entity & Block Limits") that would not match the JAR and the commands.
 
 Consequences: the name is close to ChunkLimiter and Block Limits on the stores; the summary and description say what sets this mod apart (staff alerts, notify only by default).
+
+## ADR-005: Releases go to GitHub and CurseForge only
+
+Status: Accepted (2026-12-16). Amends ADR-001.
+
+Context: Modrinth withheld the project from its public listing in December 2026. A release that still published there would send files nobody can find, or stop on a project it cannot read.
+
+Decision: a `v<version>` tag creates the GitHub release and publishes to CurseForge. The workflow has no Modrinth job, variable or token any more.
