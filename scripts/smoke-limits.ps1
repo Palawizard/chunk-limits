@@ -6,7 +6,7 @@
 #   - 49 hoppers open a starter-rule incident: StaffBot gets the alert line with its copy,
 #     teleport and show clicks, PlainBot gets nothing and is refused /chunklimits tp, and StaffBot is refused reload
 #     (operators have level 2 on the smoke server, reload needs 3);
-#   - as StaffBot: tp to the incident, here, alerts off (a new incident sends nothing) and on, top
+#   - as StaffBot: tp to the incident, the same tp while asleep in a bed, here, alerts off (a new incident sends nothing) and on, top
 #     with its buttons (the vanilla teleport on the surface); over RCON: status, list, top with three chunks in order;
 #   - reload to the smoke rules (hoppers 4, cows 2, two entity rules with a high limit, short timers): the 3 cows counted before it
 #     are counted again at once, open an incident on one of them and close it when one is killed
@@ -116,6 +116,40 @@ function Assert-SmokeAlertCount {
     if ($found -ne $Count) { throw "$Name got $found alert line(s) for incident #$Id, expected $Count." }
 }
 
+function Wait-SmokeSleep {
+    # A player has SleepingX in its data only while it lies in a bed. $Retry runs before each look.
+    param([bool]$Asleep, [string]$What, [scriptblock]$Retry = {})
+    $deadline = (Get-Date).AddSeconds(15)
+    while ($true) {
+        & $Retry
+        Start-Sleep -Milliseconds 500
+        if (((Invoke-SmokeRcon -Command 'data get entity StaffBot SleepingX') -match 'has the following entity data') -eq $Asleep) { return }
+        if ((Get-Date) -gt $deadline) { throw "$What after 15 s." }
+    }
+}
+
+function Invoke-SmokeSleepingTeleport {
+    # StaffBot, standing at the incident, lies down in a bed beside it and teleports there again: it
+    # must wake up, or the game would put it back beside the bed later.
+    param([int]$Id, [int]$X, [int]$Y, [int]$Z)
+    $bedX = $X + 1
+    Invoke-SmokeRcon -Command 'time set midnight' -Pattern 'Set the time' | Out-Null
+    Invoke-SmokeRcon -Command "setblock $bedX $Y $Z minecraft:red_bed[part=foot,facing=south]" -Pattern 'Changed the block' | Out-Null
+    Invoke-SmokeRcon -Command "setblock $bedX $Y $($Z + 1) minecraft:red_bed[part=head,facing=south]" -Pattern 'Changed the block' | Out-Null
+    # The bed refuses until the server's next tick makes it night.
+    Wait-SmokeSleep -Asleep $true -What 'StaffBot did not lie down in the bed' -Retry {
+        Invoke-SmokeRcon -Command "tellraw StaffBot `"joinbot:use-item-on $bedX $Y $Z`"" -Pattern '^$' | Out-Null
+    }
+    Send-SmokeBotRun -Name 'StaffBot' -Command "chunklimits tp $Id"
+    Wait-SmokeSleep -Asleep $false -What 'StaffBot still slept after tp'
+    $at = [string]::Format([Globalization.CultureInfo]::InvariantCulture, '[{0:0.0}d, {1:0.0}d, {2:0.0}d]', $X + 0.5, $Y, $Z + 0.5)
+    Invoke-SmokeRcon -Command 'data get entity StaffBot Pos' -Pattern ([regex]::Escape($at)) | Out-Null
+    # Breaking the foot takes the head with it, so fill counts one block.
+    Invoke-SmokeRcon -Command "fill $bedX $Y $Z $bedX $Y $($Z + 1) minecraft:air" -Pattern 'Successfully filled' | Out-Null
+    Invoke-SmokeRcon -Command 'time set day' -Pattern 'Set the time' | Out-Null
+    Write-Host '  a staff member asleep in a bed was woken up by tp'
+}
+
 function Invoke-SmokeStarterRules {
     # The two clients stand where they joined; 49 hoppers in a loaded chunk two chunks east.
     $config = Get-Content -LiteralPath (Get-SmokeConfigPath) -Raw
@@ -147,6 +181,7 @@ function Invoke-SmokeStarterRules {
     Wait-JoinBotLog -Name 'StaffBot' -Pattern "chat: Teleported to incident #$id at minecraft:overworld $ix 230 $iz"
     $at = [string]::Format([Globalization.CultureInfo]::InvariantCulture, 'at {0:0.0} 231.0 {1:0.0}', $ix + 0.5, $iz + 0.5)
     Wait-JoinBotLog -Name 'StaffBot' -Pattern ([regex]::Escape($at))
+    Invoke-SmokeSleepingTeleport -Id $id -X $ix -Y 231 -Z $iz
     Send-SmokeBotRun -Name 'StaffBot' -Command 'chunklimits here'
     Wait-JoinBotLog -Name 'StaffBot' -Pattern "chat: \[Chunk Limits\] Chunk $($x0 / 16) $($z0 / 16) in minecraft:overworld"
     Wait-JoinBotLog -Name 'StaffBot' -Pattern 'chat: hoppers 49/48'

@@ -53,6 +53,10 @@ public final class Game {
 
     /** Moves a player to another place, in any level, keeping where they look. */
     public static void teleport(ServerPlayer player, ServerLevel level, double x, double y, double z) {
+        // A sleeping player would be put back beside the bed on waking up.
+        if (player.isSleeping()) {
+            player.stopSleepInBed(true, true);
+        }
         player.teleportTo(level, x, y, z, player.getYRot(), player.getXRot());
     }
 
