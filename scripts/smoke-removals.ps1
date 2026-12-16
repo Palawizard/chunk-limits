@@ -65,7 +65,7 @@ function Invoke-SmokeRemovals {
 
     # 32 hoppers and 32 glass blocks on the ground, far from the 8 of each placed one block higher,
     # whose drops would otherwise fall into a hopper.
-    $ingots = '{Items:[{Slot:0b,id:"minecraft:iron_ingot",count:3}]}'
+    $ingots = "{Items:[$(Get-SmokeItemNbt $versionSettings 'minecraft:iron_ingot' -Count 3 -Slot 0)]}"
     Invoke-SmokeRcon -Command "fill $x0 200 $z0 $($x0 + 15) 200 $($z0 + 1) minecraft:hopper" -Pattern 'Successfully filled' | Out-Null
     Invoke-SmokeRcon -Command "fill $x0 200 $($z0 + 4) $($x0 + 15) 200 $($z0 + 5) minecraft:glass" -Pattern 'Successfully filled' | Out-Null
     Invoke-SmokeRcon -Command "fill $x0 201 $($z0 + 15) $($x0 + 7) 201 $($z0 + 15) minecraft:hopper$ingots" -Pattern 'Successfully filled' | Out-Null
@@ -78,9 +78,9 @@ function Invoke-SmokeRemovals {
         $uuid = if ($i -lt 10) { ",UUID:[I;-2147483648,0,0,$($i + 1)]" } elseif ($i -lt 13) { ",UUID:[I;-2147483648,0,1,$($i - 9)]" } else { '' }
         Invoke-SmokeRcon -Command "summon minecraft:cow $x.5 200 $z.5 {NoAI:1b$uuid}" -Pattern 'Summoned' | Out-Null
     }
-    Invoke-SmokeRcon -Command "summon minecraft:chest_minecart $($x0 + 13).5 200 $($z0 + 8).5 {Items:[{Slot:0b,id:`"minecraft:diamond`",count:5}]}" -Pattern 'Summoned' | Out-Null
+    Invoke-SmokeRcon -Command "summon minecraft:chest_minecart $($x0 + 13).5 200 $($z0 + 8).5 {Items:[$(Get-SmokeItemNbt $versionSettings 'minecraft:diamond' -Count 5 -Slot 0)]}" -Pattern 'Summoned' | Out-Null
     # The sword was picked up (drop chance above 1); the helmet keeps it from burning, and never drops.
-    Invoke-SmokeRcon -Command "summon minecraft:zombie $($x0 + 13).5 200 $($z0 + 14).5 {NoAI:1b,HandItems:[{id:`"minecraft:iron_sword`",count:1},{}],HandDropChances:[2.0f,0.0f],ArmorItems:[{},{},{},{id:`"minecraft:leather_helmet`",count:1}],ArmorDropChances:[0.0f,0.0f,0.0f,0.0f]}" -Pattern 'Summoned' | Out-Null
+    Invoke-SmokeRcon -Command "summon minecraft:zombie $($x0 + 13).5 200 $($z0 + 14).5 {NoAI:1b,HandItems:[$(Get-SmokeItemNbt $versionSettings 'minecraft:iron_sword'),{}],HandDropChances:[2.0f,0.0f],ArmorItems:[{},{},{},$(Get-SmokeItemNbt $versionSettings 'minecraft:leather_helmet')],ArmorDropChances:[0.0f,0.0f,0.0f,0.0f]}" -Pattern 'Summoned' | Out-Null
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'hoppers' -Count 40
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'glass' -Count 40
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'cows' -Count 40
@@ -182,10 +182,9 @@ function Invoke-SmokeRemovals {
     # leaves: it stays, tried once. A hopper holding one throws once it is air: it counts as broken,
     # still drops its own item, and the log says part of what it held may be lost.
     $offset = Get-SmokeLogOffset
-    $thrown = '{id:"minecraft:stick",count:1,components:{"minecraft:custom_name":"\"cq-throw\""}}'
     Invoke-SmokeRcon -Command "kill @e[type=minecraft:item,x=$($x0 + 12),y=199,z=$($z0 + 12),dx=2,dy=4,dz=2]" | Out-Null
-    Invoke-SmokeRcon -Command "summon minecraft:zombie $($x0 + 3).5 200 $($z0 + 3).5 {NoAI:1b,HandItems:[$thrown,{}],HandDropChances:[2.0f,0.0f],ArmorItems:[{},{},{},{id:`"minecraft:leather_helmet`",count:1}],ArmorDropChances:[0.0f,0.0f,0.0f,0.0f]}" -Pattern 'Summoned' | Out-Null
-    Invoke-SmokeRcon -Command "setblock $($x0 + 13) 201 $($z0 + 13) minecraft:hopper{Items:[$($thrown -replace '\{id', '{Slot:0b,id')]}" -Pattern 'Changed the block' | Out-Null
+    Invoke-SmokeRcon -Command "summon minecraft:zombie $($x0 + 3).5 200 $($z0 + 3).5 {NoAI:1b,HandItems:[$(Get-SmokeItemNbt $versionSettings 'minecraft:stick' -Name 'cq-throw'),{}],HandDropChances:[2.0f,0.0f],ArmorItems:[{},{},{},$(Get-SmokeItemNbt $versionSettings 'minecraft:leather_helmet')],ArmorDropChances:[0.0f,0.0f,0.0f,0.0f]}" -Pattern 'Summoned' | Out-Null
+    Invoke-SmokeRcon -Command "setblock $($x0 + 13) 201 $($z0 + 13) minecraft:hopper{Items:[$(Get-SmokeItemNbt $versionSettings 'minecraft:stick' -Slot 0 -Name 'cq-throw')]}" -Pattern 'Changed the block' | Out-Null
     $zombieLine = "could not remove minecraft:zombie at minecraft:overworld $($x0 + 3) 200 $($z0 + 3)"
     Wait-SmokeLog -Offset $offset -Pattern ([regex]::Escape($zombieLine)) | Out-Null
     Wait-SmokeLog -Offset $offset -Pattern ([regex]::Escape("broke minecraft:hopper at minecraft:overworld $($x0 + 13) 201 $($z0 + 13), over the limit of 32, but an error was thrown, so part of what it held may be lost")) | Out-Null

@@ -1,5 +1,5 @@
 # Scenarios of the production-JAR smoke test, dot-sourced by prod-smoke.ps1 after common.ps1 and
-# smoke-helpers.ps1. They use its variables ($band, $modProps, $serverDir, $ServerPort, $RconPort,
+# smoke-helpers.ps1. They use its variables ($band, $versionSettings, $modProps, $serverDir, $ServerPort, $RconPort,
 # $rconPassword) and run over one boot, with the hook trace on (-Dchunklimits.hookTrace=true):
 #   - /chunklimits answers the mod version over RCON;
 #   - the headless join client, a vanilla client without the mod, joins, uses a spawn egg and a
@@ -155,11 +155,10 @@ function Invoke-SmokeJoin {
     # The client stands on a stone block high in the air, uses a spawn egg on it, then a stone
     # block, and leaves by itself when asked to.
     param([string]$JavaExe)
-    $settings = Get-MinecraftVersionSettings $band.compileTarget
     Install-JoinBotClasses -JavaExe $JavaExe -Destination (Join-Path $serverDir 'join-bot')
     $offset = (Get-ServerLogText $serverDir).Length
     $bot = Start-JoinBotProcess -JavaExe $JavaExe -ClassDir 'join-bot' -WorkDir $serverDir -Port $ServerPort `
-        -Protocol $settings.Protocol -Name 'SmokeBot' -StaySeconds 45 -ViewDistance 4
+        -Protocol $versionSettings.Protocol -Name 'SmokeBot' -StaySeconds 45 -ViewDistance 4
     try {
         Wait-ServerLog -ServerDir $serverDir -Process $script:serverProcess -Pattern 'SmokeBot\[[^\]]*\] logged in' -Seconds 120 -Offset $offset
         Invoke-SmokeRcon -Command 'execute at SmokeBot run tp SmokeBot ~ 250 ~' -Pattern 'Teleported' | Out-Null
@@ -186,7 +185,7 @@ function Invoke-SmokeWorldHooks {
     # A far area no player is near: generated, loaded, changed, unloaded and loaded again from disk.
     $area = '4000 4000 4095 4095'
     $areaBlocks = @('4000 200 4000', '4095 200 4095', '4040 200 4008')
-    Invoke-SmokeRcon -Command "forceload add $area" -Pattern '^Marked \d+ chunks' | Out-Null
+    Invoke-SmokeRcon -Command "forceload add $area" -Pattern '^Marked .+ chunks' | Out-Null
     Wait-SmokeLoaded $areaBlocks
     Wait-SmokeHook 'chunk-load'
     Wait-SmokeHook 'entity-add:world-generation'
@@ -211,10 +210,10 @@ function Invoke-SmokeWorldHooks {
     Wait-SmokeHook 'block-item-place:no-player'
 
     Invoke-SmokeRcon -Command 'summon minecraft:cow 4020 201 4020 {NoAI:1b,PersistenceRequired:1b}' -Pattern 'Summoned' | Out-Null
-    Invoke-SmokeRcon -Command "forceload remove $area" -Pattern '^Unmarked \d+ chunks' | Out-Null
+    Invoke-SmokeRcon -Command "forceload remove $area" -Pattern '^Unmarked .+ chunks' | Out-Null
     Wait-SmokeHook 'chunk-unload'
     Wait-SmokeHook 'entity-remove:unloaded_to_chunk'
-    Invoke-SmokeRcon -Command "forceload add $area" -Pattern '^Marked \d+ chunks' | Out-Null
+    Invoke-SmokeRcon -Command "forceload add $area" -Pattern '^Marked .+ chunks' | Out-Null
     Wait-SmokeLoaded $areaBlocks
     Wait-SmokeHook 'entity-add:disk'
 }
@@ -224,9 +223,9 @@ function Invoke-SmokeScenarios {
 
     $traceArgs = @("-D$($modProps['mod_id']).hookTrace=true") + $LaunchArgs
     # The removal scenarios log the water sources the level cannot break, and the zombie and the
-    # hopper whose drops throw.
+    # hopper whose drops throw; Forge also logs that exception where the test item throws it.
     Invoke-Server -JavaExe $JavaExe -LaunchArgs $traceArgs -Boot 'boot 1: command, join, hooks and limits' `
-        -ExpectedModError '/WARN\].*could not break minecraft:water at minecraft:the_end |/ERROR\].* zombies: could not remove minecraft:zombie at minecraft:overworld 4227 200 4003$|/ERROR\].* hoppers: broke minecraft:hopper at minecraft:overworld 4237 201 4013, .*but an error was thrown' -WhileRunning {
+        -ExpectedModError '/WARN\].*could not break minecraft:water at minecraft:the_end |/ERROR\].* zombies: could not remove minecraft:zombie at minecraft:overworld 4227 200 4003$|/ERROR\].* hoppers: broke minecraft:hopper at minecraft:overworld 4237 201 4013, .*but an error was thrown|/EVENTBUS\]: Exception caught during firing event: The test item cq-throw was dropped$' -WhileRunning {
         $expected = [regex]::Escape("$($modProps['mod_name']) $($modProps['mod_version'])")
         Invoke-SmokeRcon -Command $modProps['mod_id'] -Pattern "^$expected$" | Out-Null
         Invoke-SmokeJoin -JavaExe $JavaExe

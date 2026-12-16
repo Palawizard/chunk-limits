@@ -3,9 +3,12 @@
 # the headless join client from testmod/join-bot. Works on Windows PowerShell 5.1 and on
 # PowerShell 7.
 
+# The scenarios read what differs between versions from here: how items are written in NBT, the
+# folders of block tags and functions and the format of a datapack, /tick freeze (1.20.3) and the
+# trial spawner with its breeze (1.21).
 $minecraftVersions = @{
-    '1.20.1' = @{ Java = 17; Protocol = 763 }
-    '1.21.1' = @{ Java = 21; Protocol = 767 }
+    '1.20.1' = @{ Java = 17; Protocol = 763; ItemComponents = $false; BlockTagFolder = 'blocks'; FunctionFolder = 'functions'; DataPackFormat = 15; TickFreeze = $false; TrialSpawner = $false }
+    '1.21.1' = @{ Java = 21; Protocol = 767; ItemComponents = $true; BlockTagFolder = 'block'; FunctionFolder = 'function'; DataPackFormat = 48; TickFreeze = $true; TrialSpawner = $true }
 }
 
 function Get-MinecraftVersionSettings {
@@ -14,6 +17,21 @@ function Get-MinecraftVersionSettings {
         throw "No smoke settings for Minecraft $Minecraft. Known versions: $($minecraftVersions.Keys -join ', ')."
     }
     return $minecraftVersions[$Minecraft]
+}
+
+function Get-SmokeItemNbt {
+    # An item stack as the NBT of this version's commands, in a slot and with a name when given.
+    param([hashtable]$Settings, [string]$Id, [int]$Count = 1, [int]$Slot = -1, [string]$Name)
+    $fields = @("id:`"$Id`"")
+    if ($Slot -ge 0) { $fields = @("Slot:${Slot}b") + $fields }
+    if ($Settings.ItemComponents) {
+        $fields += "count:$Count"
+        if ($Name) { $fields += "components:{`"minecraft:custom_name`":'`"$Name`"'}" }
+    } else {
+        $fields += "Count:${Count}b"
+        if ($Name) { $fields += "tag:{display:{Name:'`"$Name`"'}}" }
+    }
+    return "{$($fields -join ',')}"
 }
 
 function Read-GrowingText {
@@ -202,7 +220,8 @@ function Install-JoinBotClasses {
     if ($OnWindows) { $javacName = 'javac.exe' }
     $javac = Join-Path (Split-Path -Parent $JavaExe) $javacName
     $sources = @(Get-ChildItem -LiteralPath (Join-Path $ProjectRoot 'testmod/join-bot') -Filter '*.java' -File | ForEach-Object { $_.FullName })
-    & $javac -d $Destination $sources
+    # The client reads JSON text components with the parser of the mod's core.
+    & $javac -sourcepath (Join-Path $ProjectRoot 'core/src/main/java') -d $Destination $sources
     if ($LASTEXITCODE -ne 0) { throw "javac failed on the join bot (exit code $LASTEXITCODE)." }
 }
 

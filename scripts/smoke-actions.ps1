@@ -9,14 +9,15 @@
 #   - StaffBot (op level 2, so chunklimits.bypass) and a fake player place a hopper over the limit:
 #     placed;
 #   - cows summoned by command over the limit are let through; PlainBot's cow egg is refused and
-#     given back, and so is a dispenser's, the second refusal folded into a later line;
+#     given back, and so is a dispenser's, the second refusal folded into a later line; a cow
+#     summoned by a scheduled datapack function is let through;
 #   - a mooshroom sheared by a dispenser becomes a cow over the limit, a tadpole grows into a frog
 #     over a limit of 0, and a pig and a villager struck by lightning turn into a zombified piglin
 #     and a witch over limits of 0: the conversions are let through.
 # A reload to rules without the hoppers rule closes the hopper incidents, each logged, and answers
 # their number. In the same chunk: an armor stand placed by PlainBot and a boat from a dispenser are
 # let through over a limit of 0, a spawner spawns no cow (the pig riding each cow it makes is added
-# on its own), a trial spawner spawns its breeze over a limit of 0, a wandering trader comes with
+# on its own), a trial spawner (from 1.21) spawns its breeze over a limit of 0, a wandering trader comes with
 # its llamas leashed over limits of 0, and breeding gives no baby; a village generated for the test keeps its villagers with
 # a limit of 0. The removal scenarios are in smoke-removals.ps1.
 # Works on Windows PowerShell 5.1 and on PowerShell 7.
@@ -165,7 +166,7 @@ function Invoke-SmokeDenials {
     Send-SmokeBotUse -Name 'PlainBot' -X 4201 -Y 199 -Z 4010
     Wait-SmokeLog -Offset $offset -Pattern "Refused 1 cows in $chunk" | Out-Null
     Assert-SmokeHolds -Name 'PlainBot' -Item 'minecraft:cow_spawn_egg' -Count 1
-    Invoke-SmokeRcon -Command "setblock 4206 200 4006 minecraft:dispenser[facing=up]{Items:[{Slot:0b,id:`"minecraft:cow_spawn_egg`",count:1}]}" -Pattern 'Changed the block' | Out-Null
+    Invoke-SmokeRcon -Command "setblock 4206 200 4006 minecraft:dispenser[facing=up]{Items:[$(Get-SmokeItemNbt $versionSettings 'minecraft:cow_spawn_egg' -Slot 0)]}" -Pattern 'Changed the block' | Out-Null
     Invoke-SmokeRcon -Command 'setblock 4206 200 4007 minecraft:redstone_block' -Pattern 'Changed the block' | Out-Null
     $lines = "Refused 1 cows in $([regex]::Escape($chunk))"
     $deadline = (Get-Date).AddSeconds(15)
@@ -173,15 +174,33 @@ function Invoke-SmokeDenials {
         if ((Get-Date) -gt $deadline) { throw 'The dispenser cow egg was not refused in 15 s.' }
         Start-Sleep -Milliseconds 500
     }
-    $eggs = Invoke-SmokeRcon -Command 'data get block 4206 200 4006 Items[0].count'
-    if ($eggs -notmatch 'has the following block data: 1\b') { throw "The dispenser did not keep its refused egg: $eggs" }
+    $countField = if ($versionSettings.ItemComponents) { 'count' } else { 'Count' }
+    $eggs = Invoke-SmokeRcon -Command "data get block 4206 200 4006 Items[0].$countField"
+    if ($eggs -notmatch 'has the following block data: 1b?$') { throw "The dispenser did not keep its refused egg: $eggs" }
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'cows' -Count 3
     Write-Host '  cows summoned by command went over the limit, and cow eggs from a player and a dispenser were refused and given back'
+
+    # A scheduled function runs its commands without a player or the console. /reload enables a new pack.
+    $pack = Join-Path $serverDir 'smokeworld/datapacks/chunklimits_functions'
+    $functions = Join-Path $pack "data/chunklimits_smoke/$($versionSettings.FunctionFolder)"
+    New-Item -ItemType Directory -Path $functions -Force | Out-Null
+    [System.IO.File]::WriteAllText((Join-Path $pack 'pack.mcmeta'), "{`"pack`": {`"pack_format`": $($versionSettings.DataPackFormat), `"description`": `"smoke functions`"}}")
+    [System.IO.File]::WriteAllText((Join-Path $functions 'cow.mcfunction'), 'summon minecraft:cow 4194.5 200 4003.5 {NoAI:1b,Tags:["cq_function"]}')
+    Invoke-SmokeRcon -Command 'reload' -Pattern 'Reloading' | Out-Null
+    $deadline = (Get-Date).AddSeconds(15)
+    while (($answer = Invoke-SmokeRcon -Command 'schedule function chunklimits_smoke:cow 1t') -notmatch '^Scheduled function') {
+        if ((Get-Date) -gt $deadline) { throw "The smoke function was not scheduled in 15 s: $answer" }
+        Start-Sleep -Milliseconds 500
+    }
+    Wait-SmokeCount -X $x0 -Z $z0 -Rule 'cows' -Count 4
+    Invoke-SmokeRcon -Command 'kill @e[tag=cq_function]' -Pattern 'Killed' | Out-Null
+    Wait-SmokeCount -X $x0 -Z $z0 -Rule 'cows' -Count 3
+    Write-Host '  a cow summoned by a scheduled datapack function went over the limit'
 
     # Conversions the game makes without convertTo: the old mob is gone either way.
     $offset = Get-SmokeLogOffset
     Invoke-SmokeRcon -Command 'summon minecraft:mooshroom 4198.5 200 4010.5 {NoAI:1b}' -Pattern 'Summoned' | Out-Null
-    Invoke-SmokeRcon -Command "setblock 4198 200 4009 minecraft:dispenser[facing=south]{Items:[{Slot:0b,id:`"minecraft:shears`",count:1}]}" -Pattern 'Changed the block' | Out-Null
+    Invoke-SmokeRcon -Command "setblock 4198 200 4009 minecraft:dispenser[facing=south]{Items:[$(Get-SmokeItemNbt $versionSettings 'minecraft:shears' -Slot 0)]}" -Pattern 'Changed the block' | Out-Null
     Invoke-SmokeRcon -Command 'setblock 4198 201 4009 minecraft:redstone_block' -Pattern 'Changed the block' | Out-Null
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'cows' -Count 4
     Invoke-SmokeRcon -Command 'summon minecraft:tadpole 4196.5 200 4009.5 {Age:23999}' -Pattern 'Summoned' | Out-Null
@@ -221,6 +240,9 @@ $sourceRules = @'
   ]
 }
 '@
+# The mod warns about a target the game does not know.
+if (-not $versionSettings.TrialSpawner) { $sourceRules = $sourceRules -replace '(?m)^.*"breezes".*\r?\n', '' }
+$sourceRuleCount = [regex]::Matches($sourceRules, '"name"').Count
 
 function Wait-SmokeRefusal {
     # Waits for a refusal line of the rule in the chunk after $Offset.
@@ -233,6 +255,27 @@ function Wait-SmokeRefusal {
     }
 }
 
+function Invoke-SmokeTrialSpawner {
+    # In the chunk of Invoke-SmokeDenialSources, with its rules.
+    $x0 = 4192
+    $z0 = 4000
+    # A trial spawner refused its mob would count it as beaten and give its reward: the breeze it
+    # spawns over the limit of 0 is let through. Breezes never spawn on their own.
+    $offset = Get-SmokeLogOffset
+    Invoke-SmokeRcon -Command 'fill 4203 200 4003 4207 202 4005 minecraft:air' -Pattern 'Successfully filled|No blocks were filled' | Out-Null
+    $breeze = '{id:"minecraft:breeze",Pos:[4206.5d,200.0d,4004.5d],NoAI:1b}'
+    Invoke-SmokeRcon -Command "setblock 4204 200 4004 minecraft:trial_spawner{spawn_data:{entity:$breeze},normal_config:{total_mobs:1.0f,simultaneous_mobs:1.0f}}" -Pattern 'Changed the block' | Out-Null
+    try {
+        Wait-SmokeCount -X $x0 -Z $z0 -Rule 'breezes' -Count 1 -Seconds 20
+    } finally {
+        Invoke-SmokeRcon -Command 'setblock 4204 200 4004 minecraft:air' -Pattern 'Changed the block' | Out-Null
+    }
+    if ((Get-ServerLogText $serverDir).Substring($offset) -match 'Refused \d+ breezes') { throw 'The mob of a trial spawner was refused.' }
+    Invoke-SmokeRcon -Command "kill @e[type=minecraft:breeze,x=$x0,y=190,z=$z0,dx=16,dy=40,dz=16]" -Pattern 'Killed' | Out-Null
+    Wait-SmokeCount -X $x0 -Z $z0 -Rule 'breezes' -Count 0
+    Write-Host '  a trial spawner spawned its breeze over a limit of 0'
+}
+
 function Invoke-SmokeDenialSources {
     # In the chunk of Invoke-SmokeDenials, its 3 cows over the limit of 2, with PlainBot at 4200 4008.
     $x0 = 4192
@@ -242,7 +285,7 @@ function Invoke-SmokeDenialSources {
     # the bypass, and says how many it closed, each with its log line.
     Write-SmokeConfig $sourceRules
     $offset = Get-SmokeLogOffset
-    $answer = Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 7 rules, \d+ incidents? closed by the new config'
+    $answer = Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern "^\[Chunk Limits\] Config reloaded: $sourceRuleCount rules, \d+ incidents? closed by the new config"
     $closed = [int][regex]::Match($answer, 'rules, (\d+) incident').Groups[1].Value
     $log = (Get-ServerLogText $serverDir).Substring($offset)
     if ($log -notmatch '\[Chunk Limits\] #\d+ hoppers closed at 4/2 in minecraft:overworld chunk 262 250') { throw 'The reload did not log the close of the hopper incident.' }
@@ -260,7 +303,7 @@ function Invoke-SmokeDenialSources {
     if ($left -notmatch 'No items were found') { throw "PlainBot still holds its armor stand: $left" }
     Invoke-SmokeRcon -Command 'setblock 4194 198 4002 minecraft:stone' -Pattern 'Changed the block|Could not set' | Out-Null
     Invoke-SmokeRcon -Command 'setblock 4194 199 4002 minecraft:water' -Pattern 'Changed the block' | Out-Null
-    Invoke-SmokeRcon -Command 'setblock 4193 200 4002 minecraft:dispenser[facing=east]{Items:[{Slot:0b,id:"minecraft:oak_boat",count:1}]}' -Pattern 'Changed the block' | Out-Null
+    Invoke-SmokeRcon -Command "setblock 4193 200 4002 minecraft:dispenser[facing=east]{Items:[$(Get-SmokeItemNbt $versionSettings 'minecraft:oak_boat' -Slot 0)]}" -Pattern 'Changed the block' | Out-Null
     Invoke-SmokeRcon -Command 'setblock 4193 201 4002 minecraft:redstone_block' -Pattern 'Changed the block' | Out-Null
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'boats' -Count 1
     Wait-SmokeLog -Offset $offset -Pattern "\[Chunk Limits\] #\d+ stands 1/0 at minecraft:overworld 4201 200 4010, chunk 262 250" | Out-Null
@@ -286,21 +329,7 @@ function Invoke-SmokeDenialSources {
     Invoke-SmokeRcon -Command "kill @e[type=minecraft:pig,x=$x0,y=190,z=$z0,dx=16,dy=40,dz=16]" -Pattern 'Killed' | Out-Null
     Write-Host '  a spawner at the limit spawned no cow, and the pigs riding them were added on their own'
 
-    # A trial spawner refused its mob would count it as beaten and give its reward: the breeze it
-    # spawns over the limit of 0 is let through. Breezes never spawn on their own.
-    $offset = Get-SmokeLogOffset
-    Invoke-SmokeRcon -Command 'fill 4203 200 4003 4207 202 4005 minecraft:air' -Pattern 'Successfully filled|No blocks were filled' | Out-Null
-    $breeze = '{id:"minecraft:breeze",Pos:[4206.5d,200.0d,4004.5d],NoAI:1b}'
-    Invoke-SmokeRcon -Command "setblock 4204 200 4004 minecraft:trial_spawner{spawn_data:{entity:$breeze},normal_config:{total_mobs:1.0f,simultaneous_mobs:1.0f}}" -Pattern 'Changed the block' | Out-Null
-    try {
-        Wait-SmokeCount -X $x0 -Z $z0 -Rule 'breezes' -Count 1 -Seconds 20
-    } finally {
-        Invoke-SmokeRcon -Command 'setblock 4204 200 4004 minecraft:air' -Pattern 'Changed the block' | Out-Null
-    }
-    if ((Get-ServerLogText $serverDir).Substring($offset) -match 'Refused \d+ breezes') { throw 'The mob of a trial spawner was refused.' }
-    Invoke-SmokeRcon -Command "kill @e[type=minecraft:breeze,x=$x0,y=190,z=$z0,dx=16,dy=40,dz=16]" -Pattern 'Killed' | Out-Null
-    Wait-SmokeCount -X $x0 -Z $z0 -Rule 'breezes' -Count 0
-    Write-Host '  a trial spawner spawned its breeze over a limit of 0'
+    if ($versionSettings.TrialSpawner) { Invoke-SmokeTrialSpawner }
 
     # The game's wandering trader spawner, near one of the clients: llamas leashed to a refused
     # trader would drop their leads. Trader and llamas are let through over limits of 0.
@@ -333,7 +362,7 @@ function Invoke-SmokeVillage {
     # A village the world has not generated yet: world generation adds its villagers as new mobs,
     # and none of them is refused with a limit of 0.
     Write-SmokeConfig $sourceRules
-    Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 7 rules' | Out-Null
+    Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern "^\[Chunk Limits\] Config reloaded: $sourceRuleCount rules" | Out-Null
     $found = Invoke-SmokeRcon -Command 'locate structure #minecraft:village' -Pattern 'nearest|Could not find'
     $at = [regex]::Match($found, 'at \[(-?\d+), ~, (-?\d+)\]')
     if (-not $at.Success) { throw "No village found: $found" }
@@ -341,7 +370,7 @@ function Invoke-SmokeVillage {
     $vz = [int]$at.Groups[2].Value
     $area = "$($vx - 40) $($vz - 40) $($vx + 40) $($vz + 40)"
     $offset = Get-SmokeLogOffset
-    Invoke-SmokeRcon -Command "forceload add $area" -Pattern '^Marked \d+ chunks' | Out-Null
+    Invoke-SmokeRcon -Command "forceload add $area" -Pattern '^Marked .+ chunks' | Out-Null
     try {
         $selector = "@e[type=minecraft:villager,x=$($vx - 40),y=-64,z=$($vz - 40),dx=80,dy=400,dz=80]"
         $deadline = (Get-Date).AddSeconds(90)
