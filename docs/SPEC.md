@@ -89,7 +89,7 @@ Farms and builds that pile up entities or block entities in one chunk (hundreds 
 
 ### Release (REL)
 
-- `REL-01`: 0.1.0 ships for NeoForge 1.21.1, and 0.1.1 adds Forge 1.20.1 (decided on 2026-12-07); one file per band and loader, released by a `v<version>` tag to GitHub, Modrinth and CurseForge, with vanilla clients able to join (Modrinth environment: server required, client unsupported). Verification: the release run, the store pages, and the join bot (`testmod/join-bot`) joining a server running the release JAR.
+- `REL-01`: 0.1.0 ships for NeoForge 1.21.1, and 0.1.1 adds Forge 1.20.1 (decided on 2026-12-07); one file per band and loader, released by a `v<version>` tag to GitHub and CurseForge (Modrinth dropped on 2026-12-16, ADR-005), with vanilla clients able to join. Verification: the release run, the CurseForge page, and the join bot (`testmod/join-bot`) joining a server running the release JAR.
 - `REL-02`: later releases before 1.0.0 add Fabric 1.20.1 and 1.21.1, then 26.x up to the latest release. Verification: the release run of each.
 
 ## Constraints
