@@ -9,12 +9,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import fr.palawi.chunklimits.core.rules.Rule;
 import fr.palawi.chunklimits.core.rules.RuleKind;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.ByteBuffer;
+import java.nio.channels.WritableByteChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -206,6 +211,20 @@ class ConfigTest {
     }
 
     @Test
+    void aLinkToAMissingFileIsLeftAlone(@TempDir Path temp) throws Exception {
+        Path file = temp.resolve("chunklimits.json");
+        try {
+            Files.createSymbolicLink(file, temp.resolve("share").resolve("chunklimits.json"));
+        } catch (UnsupportedOperationException | IOException e) {
+            Assumptions.abort("this system cannot create a symbolic link: " + e);
+        }
+        Config.Loaded loaded = Config.startup(file);
+        assertTrue(loaded.error().startsWith("cannot read " + file + ": "), loaded.error());
+        assertTrue(Files.isSymbolicLink(file));
+        assertFalse(Files.exists(temp.resolve("share")));
+    }
+
+    @Test
     void readsAFileThatStartsWithAByteOrderMark(@TempDir Path temp) throws Exception {
         Path file = temp.resolve("chunklimits.json");
         byte[] bom = {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF};
@@ -221,14 +240,49 @@ class ConfigTest {
     }
 
     @Test
+    void aWriteThatStopsShortGoesOnUntilTheEnd() throws Exception {
+        ByteArrayOutputStream written = new ByteArrayOutputStream();
+        Config.writeFully(
+                new WritableByteChannel() {
+                    @Override
+                    public int write(ByteBuffer bytes) {
+                        int count = Math.min(7, bytes.remaining());
+                        for (int i = 0; i < count; i++) {
+                            written.write(bytes.get());
+                        }
+                        return count;
+                    }
+
+                    @Override
+                    public boolean isOpen() {
+                        return true;
+                    }
+
+                    @Override
+                    public void close() {}
+                },
+                ByteBuffer.wrap("a config longer than one write".getBytes(StandardCharsets.UTF_8)));
+        assertEquals("a config longer than one write", written.toString(StandardCharsets.UTF_8));
+    }
+
+    @Test
     void namesAWriteFailureAsOne(@TempDir Path temp) throws Exception {
-        Path blocker = temp.resolve("config");
-        Files.writeString(blocker, "a file where the config folder should be", StandardCharsets.UTF_8);
-        Config.Loaded loaded = Config.startup(blocker.resolve("chunklimits.json"));
-        assertTrue(
-                loaded.error().startsWith("cannot write the defaults to " + blocker.resolve("chunklimits.json") + ": "),
-                loaded.error());
+        Path file = temp.resolve("chunklimits.json");
+        Files.createDirectory(temp.resolve("chunklimits.json.tmp"));
+        Config.Loaded loaded = Config.startup(file);
+        assertTrue(loaded.error().startsWith("cannot write the defaults to " + file + ": "), loaded.error());
         assertFalse(loaded.config().removeEntities());
+        assertTrue(Files.notExists(file));
+    }
+
+    @Test
+    void aFileInTheWayOfTheConfigFolderIsAnErrorAndIsLeftAlone(@TempDir Path temp) throws Exception {
+        Path blocker = temp.resolve("config");
+        Files.writeString(blocker, "not a folder", StandardCharsets.UTF_8);
+        Path file = blocker.resolve("chunklimits.json");
+        Config.Loaded loaded = Config.startup(file);
+        assertTrue(loaded.error().contains(file.toString()), loaded.error());
+        assertEquals("not a folder", Files.readString(blocker, StandardCharsets.UTF_8));
     }
 
     @Test

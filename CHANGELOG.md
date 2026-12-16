@@ -4,6 +4,11 @@ All notable changes to Chunk Limits are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Fixed
+
+- A config file that is a link to a missing file is reported as an error, instead of having the defaults written over it.
+- A default config that could not be written whole, on a full disk for example, is reported as such.
+
 ## [0.1.0] - 2026-12-14
 
 First release, for Minecraft 1.21.1 on NeoForge.

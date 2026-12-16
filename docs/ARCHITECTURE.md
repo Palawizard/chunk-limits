@@ -130,7 +130,7 @@ In the band, `Removals` runs from the server tick, so never during a chunk load 
 
 ## Configuration
 
-`Config` reads `config/chunklimits.json`: each known key is checked (type and range) and an error names it, missing keys take their default, and `toJson` writes back the file's keys as they were, unknown ones included, plus the missing known keys. A missing `rules` key gives the starter rules (alert only); an empty list counts nothing. `Config.startup` writes the defaults when the file is absent, and falls back to the defaults (every action off) with the error when the file cannot be read, cannot be written or has an error, without touching it. Defaults the SPEC leaves open: `recount.chunksPerTick` is 4.
+`Config` reads `config/chunklimits.json`: each known key is checked (type and range) and an error names it, missing keys take their default, and `toJson` writes back the file's keys as they were, unknown ones included, plus the missing known keys. A missing `rules` key gives the starter rules (alert only); an empty list counts nothing. `Config.startup` writes the defaults when the file is absent (a link to a missing file is an error, not an absent file), and falls back to the defaults (every action off) with the error when the file cannot be read, cannot be written or has an error, without touching it. Defaults the SPEC leaves open: `recount.chunksPerTick` is 4.
 
 ## Performance and measurements
 
