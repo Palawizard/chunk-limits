@@ -31,13 +31,13 @@ sourceSets {
     }
 }
 
-// Dev-only test mod (docs/TESTING.md): its own source set and JAR under build/testmod, never in
-// build/libs, so it cannot reach a release.
+// Dev-only test mod (docs/TESTING.md), the code of every band (testmod/shared) and this band's own:
+// its own source set and JAR under build/testmod, never in build/libs, so it cannot reach a release.
 def testmodDir = rootProject.file("../../testmod/${project.minecraft_version}-${project.loader_name}")
 
 sourceSets {
     testmod {
-        java.srcDirs = [new File(testmodDir, 'java')]
+        java.srcDirs = [rootProject.file('../../testmod/shared/java'), new File(testmodDir, 'java')]
         resources.srcDirs = [new File(testmodDir, 'resources')]
         compileClasspath += sourceSets.main.compileClasspath
     }
