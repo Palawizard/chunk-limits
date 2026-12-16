@@ -9,7 +9,8 @@ import java.util.Map;
  * After a line for a (dimension, chunk, rule), the next ones wait out {@code cooldownTicks},
  * unless they report an action. On top, at most {@code maxLinesPerMinute} lines go out in any
  * 1200 ticks; the lines past it are counted and reported in one line as soon as the window has
- * room again. Server thread only.
+ * room again. A line that reports an action always goes out, as staff must know what the mod
+ * changed in the world; it still takes a slot of the window. Server thread only.
  */
 public final class AlertGate {
     private static final int MINUTE_TICKS = 1200;
@@ -53,7 +54,7 @@ public final class AlertGate {
     /**
      * Decides for one alert line about a chunk and rule.
      *
-     * @param action whether the line reports an action, which the cooldown never holds back
+     * @param action whether the line reports an action, which neither the cooldown nor the cap holds back
      */
     public Decision offer(String dimension, long chunk, int rule, long tick, boolean action) {
         Key key = new Key(dimension, chunk, rule);
@@ -61,7 +62,7 @@ public final class AlertGate {
         if (!action && last != null && tick - last < cooldownTicks) {
             return Decision.COOLDOWN;
         }
-        if (!hasRoom(tick)) {
+        if (!hasRoom(tick) && !action) {
             folded++;
             return Decision.FOLDED;
         }

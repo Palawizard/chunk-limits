@@ -50,12 +50,20 @@ class AlertGateTest {
     }
 
     @Test
-    void foldsActionsPastTheCapToo() {
+    void sendsActionsPastTheCap() {
         for (int i = 0; i < 10; i++) {
             gate.offer(OVERWORLD, ChunkKeys.pack(i, 0), 0, 0, false);
         }
-        assertEquals(FOLDED, gate.offer(OVERWORLD, CHUNK, 0, 5, true));
+        assertEquals(SEND, gate.offer(OVERWORLD, CHUNK, 0, 5, true));
+        assertEquals(FOLDED, gate.offer(OVERWORLD, ChunkKeys.pack(30, 0), 0, 6, false));
         assertEquals(1, gate.takeFolded(1200));
+        for (int i = 0; i < 8; i++) {
+            assertEquals(SEND, gate.offer(OVERWORLD, ChunkKeys.pack(40 + i, 0), 0, 1200, false));
+        }
+        assertEquals(
+                FOLDED,
+                gate.offer(OVERWORLD, ChunkKeys.pack(50, 0), 0, 1200, false),
+                "the action and the folded line still hold a slot each");
     }
 
     @Test
