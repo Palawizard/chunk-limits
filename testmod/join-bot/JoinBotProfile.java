@@ -12,6 +12,8 @@ record JoinBotProfile(
         boolean helloHasOptionalUuid,
         boolean particleStatusInClientInfo,
         boolean teleportIdFirst,
+        boolean commandHasSignatures,
+        boolean itemHasNbt,
         Map<String, Integer> ids) {
     int id(String packet) {
         return ids.getOrDefault(packet, -1);
@@ -25,31 +27,45 @@ record JoinBotProfile(
             true,
             false,
             false,
+            true,
+            true,
             Map.ofEntries(
                     Map.entry("loginDisconnect", 0),
                     Map.entry("loginSuccess", 2),
                     Map.entry("loginCompression", 3),
                     Map.entry("loginCustomQuery", 4),
                     Map.entry("loginCustomQueryAnswer", 2),
+                    Map.entry("playAddEntity", 1),
+                    Map.entry("playBlockUpdate", 10),
+                    Map.entry("playContainerSetContent", 18),
+                    Map.entry("playContainerSetSlot", 20),
                     Map.entry("playDisconnect", 26),
                     Map.entry("playKeepAlive", 35),
                     Map.entry("playLogin", 40),
                     Map.entry("playPing", 50),
                     Map.entry("playPlayerPosition", 60),
+                    Map.entry("playRemoveEntities", 62),
+                    Map.entry("playSectionBlocksUpdate", 67),
+                    Map.entry("playSetActionBarText", 70),
+                    Map.entry("playSetEntityData", 82),
                     Map.entry("playSystemChat", 100),
                     Map.entry("playAcceptTeleportationOut", 0),
+                    Map.entry("playChatCommandOut", 4),
                     Map.entry("playClientInformationOut", 8),
                     Map.entry("playKeepAliveOut", 18),
                     Map.entry("playMovePlayerPosRotOut", 21),
-                    Map.entry("playPongOut", 32)));
+                    Map.entry("playPongOut", 32),
+                    Map.entry("playUseItemOnOut", 49)));
 
     // 1.21.1 (protocol 767) and 26.3 (protocol 777): ids from the server's generated packets.json report.
     // The packets the smoke test observes (entities, blocks, slots, action bar, commands) are only
-    // listed for 1.21.1, the band of the first release.
+    // listed for 1.20.1 and 1.21.1, the bands the smoke test runs on.
     static final JoinBotProfile MC_1_21_1 = new JoinBotProfile(
             "1.21.1",
             767,
             true,
+            false,
+            false,
             false,
             false,
             false,
@@ -108,6 +124,8 @@ record JoinBotProfile(
             false,
             true,
             true,
+            false,
+            false,
             Map.ofEntries(
                     Map.entry("loginDisconnect", 0),
                     Map.entry("loginSuccess", 2),

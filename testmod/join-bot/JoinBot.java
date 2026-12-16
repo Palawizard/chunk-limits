@@ -27,7 +27,7 @@ import java.util.zip.Inflater;
  * Packet ids and layouts come from each version's decompiled sources and data reports (see
  * {@link JoinBotProfile}).
  *
- * <p>Build and run with any JDK 17 or later: {@code javac -d out *.java}, then
+ * <p>Build and run with any JDK 17 or later: {@code javac -sourcepath ../../core/src/main/java -d out *.java}, then
  * {@code java -cp out JoinBot --port 25566 --protocol 763 --name Bot}.
  * Exit codes: 0 joined and stayed, 2 usage error, 3 disconnected by the server, 4 network error
  * or timeout.
@@ -273,8 +273,7 @@ public final class JoinBot {
 
     private Integer handlePlay(int id, DataInputStream packet) throws IOException {
         if (id == profile.id("playDisconnect")) {
-            return disconnected(
-                    profile.configurationPhase() ? JoinBotText.read(packet).plain() : readString(packet));
+            return disconnected(readText(packet).plain());
         } else if (id == profile.id("playKeepAlive")) {
             send(new Buf(profile.id("playKeepAliveOut")).i64(packet.readLong()));
         } else if (id == profile.id("playPing")) {
@@ -292,8 +291,7 @@ public final class JoinBot {
         } else if (id == profile.id("playPlayerPosition")) {
             acceptTeleport(packet);
         } else if (id == profile.id("playSystemChat")) {
-            JoinBotText text =
-                    profile.configurationPhase() ? JoinBotText.read(packet) : JoinBotText.ofJson(readString(packet));
+            JoinBotText text = readText(packet);
             // The overlay flag sends the message to the action bar (Player#displayClientMessage).
             boolean overlay = packet.readBoolean();
             logText(overlay ? "actionbar" : "chat", text);
@@ -301,7 +299,7 @@ public final class JoinBot {
                 handleRequest(text.plain());
             }
         } else if (id == profile.id("playSetActionBarText")) {
-            logText("actionbar", JoinBotText.read(packet));
+            logText("actionbar", readText(packet));
         } else if (id == profile.id("playAddEntity")) {
             log(JoinBotWorld.addEntity(packet));
         } else if (id == profile.id("playSetEntityData")) {
@@ -313,9 +311,9 @@ public final class JoinBot {
         } else if (id == profile.id("playSectionBlocksUpdate")) {
             JoinBotWorld.sectionBlocksUpdate(packet).forEach(JoinBot::log);
         } else if (id == profile.id("playContainerSetContent")) {
-            log(JoinBotWorld.containerSetContent(packet));
+            log(JoinBotWorld.containerSetContent(packet, profile));
         } else if (id == profile.id("playContainerSetSlot")) {
-            log(JoinBotWorld.containerSetSlot(packet));
+            log(JoinBotWorld.containerSetSlot(packet, profile));
         } else if (id == profile.id("playChunkBatchFinished")) {
             send(new Buf(profile.id("playChunkBatchReceivedOut")).f32(64.0f));
         } else if (id == profile.id("playStartConfiguration")) {
@@ -379,6 +377,11 @@ public final class JoinBot {
         }
     }
 
+    /** Text components are JSON strings before 1.20.3 and network NBT from 1.20.3. */
+    private JoinBotText readText(DataInputStream packet) throws IOException {
+        return profile.configurationPhase() ? JoinBotText.read(packet) : JoinBotText.ofJson(readString(packet));
+    }
+
     private static void logText(String channel, JoinBotText text) {
         log(channel + ": " + text.plain());
         text.clicks().forEach(click -> log(channel + " click: " + click));
@@ -409,7 +412,13 @@ public final class JoinBot {
             log("cannot run a command (Minecraft " + profile.minecraft() + ")");
             return;
         }
-        send(new Buf(packetId).string(command));
+        Buf packet = new Buf(packetId).string(command);
+        if (profile.commandHasSignatures()) {
+            // The time, the salt, no argument signature, and no message seen: an offset and 20 bits.
+            packet.i64(System.currentTimeMillis()).i64(0).varInt(0).varInt(0);
+            packet.u8(0).u8(0).u8(0);
+        }
+        send(packet);
         log("ran /" + command);
     }
 
@@ -421,8 +430,8 @@ public final class JoinBot {
     private void useItemOn(int bx, int by, int bz) throws IOException {
         int packetId = profile.id("playUseItemOnOut");
         if (packetId < 0 || !positionKnown) {
-            throw new IOException("cannot use an item (Minecraft " + profile.minecraft() + ", position known "
-                    + positionKnown + ")");
+            throw new IOException(
+                    "cannot use an item (Minecraft " + profile.minecraft() + ", position known " + positionKnown + ")");
         }
         // BlockPos.asLong: 26 bits of x, 26 bits of z, 12 bits of y.
         long pos = ((long) (bx & 0x3FFFFFF) << 38) | ((long) (bz & 0x3FFFFFF) << 12) | (by & 0xFFF);
