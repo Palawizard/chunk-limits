@@ -1,0 +1,11 @@
+modLoader = "javafml"
+loaderVersion = "[47,)"
+license = "MIT"
+
+[[mods]]
+modId = "cqtest"
+version = "0.0.0"
+displayName = "Chunk Limits test mod (dev only)"
+description = '''
+Server-side helpers for the Chunk Limits smoke tests. Never published.
+'''
