@@ -91,7 +91,9 @@ try {
         $root = Join-Path $dir "case$index"
         Edit-Jar $root $case.Change
         $result = Invoke-Check $root
-        $refused = ($result.Code -ne 0) -and ($result.Output -match $case.Expect)
+        # Each broken JAR must be refused, for this reason: one refusal must not hide a JAR let through.
+        $refusals = @($result.Output -split "`r?`n" | Where-Object { $_ -match '^\[FAIL\]' -and $_ -match $case.Expect }).Count
+        $refused = ($result.Code -ne 0) -and ($refusals -eq $sourceJars.Count)
         Assert-That $refused "the check refuses $($case.Name)"
         if (-not $refused) { Write-Host $result.Output }
     }
