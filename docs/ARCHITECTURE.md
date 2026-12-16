@@ -11,7 +11,8 @@ versions/
   common-<mc>/java/           code compiled into the bands of one Minecraft version
   <mc>-<loader>/              one standalone Gradle project per band and loader
 testmod/join-bot/             headless vanilla client used by the smoke test
-testmod/<mc>-<loader>/        dev-only test mod (cqtest) installed by the smoke test, per band
+testmod/shared/java/          commands of the dev-only test mod (cqtest), compiled for every band
+testmod/<mc>-<loader>/        entrypoint and metadata of the test mod, per band
 scripts/                      build, smoke and check scripts (PowerShell 5.1 and 7)
 ```
 
@@ -30,12 +31,12 @@ Each band project adds `core/src/main/java`, `versions/shared/java` and its `ver
 | `fr.palawi.chunklimits.core.action` | `core/` | the removal order, the action caps and the excess pass of one chunk and rule |
 | `fr.palawi.chunklimits.core.marker` | `core/` | the marker sets sent to each player and their end tick |
 | `fr.palawi.chunklimits.mc` | `versions/shared`, `versions/common-<mc>` | code that uses Minecraft classes: mod state, the server run's state and its counting (`LimitServer`, `ChunkScan`), staff alerts (`StaffAlerts`), the `/chunklimits` subcommands (`LimitCommands`), the permission check given by the loader, the target facts of blocks and entity types, `Game` (calls whose signature differs between Minecraft versions) |
-| `fr.palawi.chunklimits.mixin` | `versions/shared`, `versions/common-1.21.1` | mixins and accessor mixins, listed in `chunklimits.mixins.json` |
+| `fr.palawi.chunklimits.mixin` | `versions/shared`, `versions/common-<mc>`, the Forge band folder | mixins and accessor mixins, listed in `chunklimits.mixins.json` |
 | `fr.palawi.chunklimits.<loader>` | band folder | the loader entrypoint and its permission check |
 
 ## Startup and command
 
-The loader builds the entrypoint (`ChunkLimitsNeoForge`), which passes the mod version, the loader's config folder and its permission check to `ChunkLimitsMod` and logs `[chunklimits] loaded on <loader>, band <band>`. `CommandsMixin` injects at the end of the `Commands` constructor and registers `/chunklimits` on the dispatcher, the same way on every loader.
+The loader builds the entrypoint (`ChunkLimitsNeoForge`, `ChunkLimitsForge`), which passes the mod version, the loader's config folder and its permission check to `ChunkLimitsMod` and logs `[chunklimits] loaded on <loader>, band <band>`. `CommandsMixin` injects at the end of the `Commands` constructor and registers `/chunklimits` on the dispatcher, the same way on every loader.
 
 `MinecraftServerMixin` makes the server run's state, `LimitServer`, at the head of `MinecraftServer.loadLevel`, before any level loads a chunk: it reads the config with `Config.startup` (an error, a write failure of the defaults included, is logged and the defaults are used), builds the matchers, the incident registry and the recount schedule, ticks them at the head of `tickServer`, and drops them at the end of `stopServer`. `ReloadableServerResourcesMixin` clears the matcher caches after `updateRegistryTags`, which a datapack reload runs. The hooks call `LimitServer` only on the server thread; a change made from another thread is fixed by the next recount.
 
@@ -54,6 +55,15 @@ Checked by the hook spike on NeoForge 1.21.1 (2026-12-08): with `-Dchunklimits.h
 | Spawn egg | `SpawnEggItemMixin`, head of `SpawnEggItem.useOn(UseOnContext)` | the join bot using a cow spawn egg |
 
 Facts seen in the spike: `/give` adds an item entity and discards it at once; players also reach the entity add and removal hooks (the counting skips them, `RULE-02`). On NeoForge, players join through `addEntityWithoutEvent`, which does not pass through `addEntity`.
+
+The hooks are the same on Forge 1.20.1, where these mixins differ because the game or the loader does:
+
+| Difference in 1.20.1 | Mixin |
+|---|---|
+| Commands run through `Commands.performCommand`, and datapack functions through `ServerFunctionManager.execute` without it | `CommandExecutionMixin` and `FunctionExecutionMixin`, in `versions/common-1.20.1` |
+| Forge moves the body of `MushroomCow.shear` to its own `shearInternal`, which shears and dispensers call | `MushroomCowMixin`, in the Forge band folder |
+| Only mobs can be on a lead, and the saved lead is a tag of the mob | `MobLeashAccessor`, in `versions/common-1.20.1` |
+| No trial spawner (1.21) and no `/tick freeze` (1.20.3) | none |
 
 ## Rules
 
@@ -89,7 +99,7 @@ In the band, `LimitServer` logs each incident when it opens and closes, then han
 
 ## Permissions
 
-`Permission` (core) lists the nodes of `PERM-01` with the op level each falls back to: 2, and 3 for `command.reload`. The loader gives a `PermissionCheck` to `ChunkLimitsMod`. On NeoForge, `NeoForgePermissions` makes one boolean `PermissionNode` per node, adds them on `PermissionGatherEvent.Nodes`, whose default resolver is the op level, and asks `PermissionAPI.getPermission`, so a permission mod such as LuckPerms decides. `PermissionCheck.OP_LEVELS` is the check for a loader with no permission API.
+`Permission` (core) lists the nodes of `PERM-01` with the op level each falls back to: 2, and 3 for `command.reload`. The loader gives a `PermissionCheck` to `ChunkLimitsMod`. On NeoForge and Forge, `NeoForgePermissions` and `ForgePermissions` make one boolean `PermissionNode` per node, add them on `PermissionGatherEvent.Nodes`, whose default resolver is the op level, and ask `PermissionAPI.getPermission`, so a permission mod such as LuckPerms decides. `PermissionCheck.OP_LEVELS` is the check for a loader with no permission API.
 
 ## Commands
 
