@@ -80,7 +80,9 @@ function Get-SmokeVerdict {
         $lines = $Log -split "`r?`n"
         $loadedLine = $lines | Where-Object { $_.Contains($ExpectedLine) } | Select-Object -First 1
         if (-not $loadedLine) { $problems.Add("the log has no '$ExpectedLine' line.") }
-        if (-not $StopSent) {
+        if (-not $StopSent -and $null -ne $ExitCode -and -not $Killed) {
+            $problems.Add("it stopped by itself with exit code $ExitCode before the stop command. Last RCON error: $LastRconError")
+        } elseif (-not $StopSent) {
             $problems.Add("it could not be stopped over RCON: $LastRconError")
         } elseif ($Killed) {
             $problems.Add('it did not exit within 60 s of the stop command and was killed.')
@@ -97,6 +99,18 @@ function Get-SmokeVerdict {
         if ($modProblem) { $problems.Add("it logged a warning or an error about the mod: $($modProblem.Trim())") }
         if ($ExpectedModError -and -not @($lines | Where-Object { $_ -match $modPattern -and $_ -match $ExpectedModError })) {
             $problems.Add("the mod did not log the expected error '$ExpectedModError'.")
+        }
+        # A stack trace that goes through the mod, whatever logger wrote it: the mod's package, or a
+        # method its mixins added to a game class (handler$abc000$<modId>$name). The trace of an
+        # error this boot expects is left out.
+        $expectedTrace = $false
+        foreach ($line in $lines) {
+            if ($line -match '/(TRACE|DEBUG|INFO|WARN|ERROR|FATAL)\]') {
+                $expectedTrace = $ExpectedModError -and $line -match $ExpectedModError
+            } elseif (-not $expectedTrace -and $line -match "^\s+at .*[.`$]$ModId[.`$]") {
+                $problems.Add("it logged an exception thrown through the mod: $($line.Trim())")
+                break
+            }
         }
     }
     return @{ Problems = $problems.ToArray(); LoadedLine = $loadedLine }
@@ -192,6 +206,9 @@ function Install-JoinBotClasses {
     if ($LASTEXITCODE -ne 0) { throw "javac failed on the join bot (exit code $LASTEXITCODE)." }
 }
 
+# The last join client started under each name, for the waits on its log.
+$script:joinBots = @{}
+
 function Start-JoinBotProcess {
     param([string]$JavaExe, [string]$ClassDir, [string]$WorkDir, [int]$Port, [int]$Protocol, [string]$Name,
         [int]$StaySeconds, [int]$ViewDistance)
@@ -209,6 +226,7 @@ function Start-JoinBotProcess {
     $process = Start-Process @startArgs
     # Windows PowerShell 5.1 only keeps the exit code of a process whose handle was read.
     if ($PSVersionTable.PSEdition -eq 'Desktop') { $null = $process.Handle }
+    $script:joinBots[$Name] = $process
     return $process
 }
 

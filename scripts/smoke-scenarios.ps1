@@ -62,7 +62,15 @@ function Wait-SmokeLoaded {
 function Wait-JoinBotLog {
     param([string]$Pattern, [int]$Seconds = 30, [string]$Name = 'SmokeBot')
     $deadline = (Get-Date).AddSeconds($Seconds)
-    while ((Get-JoinBotLog $serverDir $Name) -notmatch $Pattern) {
+    $process = $script:joinBots[$Name]
+    while ($true) {
+        # Read before the log: a client that left has written all of it.
+        $exited = $process -and $process.HasExited
+        if ((Get-JoinBotLog $serverDir $Name) -match $Pattern) { return }
+        if ($exited) {
+            $errors = (Get-Content -LiteralPath (Join-Path $serverDir "bot-$Name.err.log") -Tail 20 -ErrorAction SilentlyContinue) -join [Environment]::NewLine
+            throw "The join bot $Name stopped (exit code $($process.ExitCode)) before its log had '$Pattern': $(Get-JoinBotLog $serverDir $Name)$([Environment]::NewLine)$errors"
+        }
         if ((Get-Date) -gt $deadline) { throw "The join bot log of $Name has no '$Pattern' after $Seconds s." }
         Start-Sleep -Milliseconds 250
     }

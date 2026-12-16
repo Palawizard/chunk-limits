@@ -421,8 +421,8 @@ public final class JoinBot {
     private void useItemOn(int bx, int by, int bz) throws IOException {
         int packetId = profile.id("playUseItemOnOut");
         if (packetId < 0 || !positionKnown) {
-            log("cannot use an item now (Minecraft " + profile.minecraft() + ", position known " + positionKnown + ")");
-            return;
+            throw new IOException("cannot use an item (Minecraft " + profile.minecraft() + ", position known "
+                    + positionKnown + ")");
         }
         // BlockPos.asLong: 26 bits of x, 26 bits of z, 12 bits of y.
         long pos = ((long) (bx & 0x3FFFFFF) << 38) | ((long) (bz & 0x3FFFFFF) << 12) | (by & 0xFFF);
