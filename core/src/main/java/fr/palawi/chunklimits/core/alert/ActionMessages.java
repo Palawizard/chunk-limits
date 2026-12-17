@@ -44,6 +44,16 @@ public final class ActionMessages {
                 + (block ? "break " : "remove ") + target + " at " + incident.dimension() + " " + position;
     }
 
+    /**
+     * The log line of a removal that threw with its target still in place: {@code [Chunk Limits] #4
+     * carriers: could not remove minecraft:donkey at minecraft:overworld 1 2 3: an error was thrown,
+     * and part of what it held may be on the ground}.
+     */
+    public static String failedWithErrorLog(Incident incident, boolean block, String target, Position position) {
+        return failedLog(incident, block, target, position)
+                + ": an error was thrown, and part of what it held may be on the ground";
+    }
+
     /** The log line of a pass the action cap stopped while the chunk stays over the limit. */
     public static String cappedLog(Incident incident, int left) {
         return PREFIX + "#" + incident.id() + " " + incident.ruleName() + ": removal skipped, action cap reached, "

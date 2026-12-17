@@ -1,21 +1,26 @@
 package fr.palawi.chunklimits.mc;
 
+import fr.palawi.chunklimits.mixin.AbstractHorseAccessor;
 import fr.palawi.chunklimits.mixin.BoatInvoker;
+import fr.palawi.chunklimits.mixin.ItemFrameInvoker;
 import fr.palawi.chunklimits.mixin.LivingEntityInvoker;
 import fr.palawi.chunklimits.mixin.MobEquipmentInvoker;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.Container;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.animal.horse.AbstractHorse;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.decoration.HangingEntity;
+import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.npc.InventoryCarrier;
 import net.minecraft.world.entity.vehicle.AbstractMinecart;
 import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.entity.vehicle.ContainerEntity;
 import net.minecraft.world.entity.vehicle.MinecartTNT;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -25,8 +30,9 @@ import net.minecraft.world.level.GameRules;
  * Removes an entity with what it carries (REM-01): its inventory, its equipment with a guaranteed
  * drop, and itself as an item for vehicles and decorations; no loot table and no experience.
  * Drops follow {@code doEntityDrops}, except what a chest boat or a container minecart holds, which
- * the game always drops. Should a drop throw, the entity stays with what it has not dropped yet. One
- * copy per version.
+ * the game always drops. Each item is taken out once it is on the ground, before the game's own
+ * routines run, which clear an inventory first or never: should a drop throw, the entity stays with
+ * what it has not dropped yet. One copy per version.
  */
 final class EntityDrops {
     private EntityDrops() {}
@@ -38,6 +44,9 @@ final class EntityDrops {
 
     static void remove(Entity entity, ServerLevel level) {
         boolean drops = level.getGameRules().getBoolean(GameRules.RULE_DOENTITYDROPS);
+        if (entity instanceof ContainerEntity container) {
+            dropInventory(entity, container);
+        }
         if (entity instanceof MinecartTNT minecart) {
             // destroy(DamageSource) would prime the TNT of a moving minecart.
             if (drops) {
@@ -45,18 +54,19 @@ final class EntityDrops {
             }
             minecart.discard();
         } else if (entity instanceof AbstractMinecart minecart) {
-            // Removes the minecart with its contents dropped, and drops it as an item under doEntityDrops.
+            // Removes the minecart, and drops it as an item under doEntityDrops.
             minecart.destroy(level.damageSources().generic());
         } else if (entity instanceof Boat boat) {
-            // Removed first, with the contents of a chest boat dropped: should one of them throw, the
-            // boat stays and its item is not on the ground yet. destroy only drops the boat, and the
-            // game checks doEntityDrops before it.
+            // destroy only drops the boat, and the game checks doEntityDrops before it.
             boat.discard();
             if (drops) {
                 ((BoatInvoker) boat).chunklimits$destroy(level.damageSources().generic());
             }
         } else if (entity instanceof HangingEntity hanging) {
             // Item frames and paintings check doEntityDrops themselves.
+            if (drops && hanging instanceof ItemFrame frame) {
+                dropFramedItem(frame);
+            }
             hanging.dropItem(null);
             hanging.discard();
         } else if (entity instanceof ArmorStand stand) {
@@ -74,6 +84,26 @@ final class EntityDrops {
         }
     }
 
+    /**
+     * The game empties the frame, then drops it, then drops its item, which would be lost should that
+     * last drop throw. The item goes first here, and the map it shows forgets the frame.
+     */
+    private static void dropFramedItem(ItemFrame frame) {
+        ItemStack item = frame.getItem().copy();
+        if (!item.isEmpty()) {
+            frame.spawnAtLocation(item);
+            ((ItemFrameInvoker) frame).chunklimits$removeFramedMap(item);
+            frame.setItem(ItemStack.EMPTY);
+        }
+    }
+
+    private static void dropInventory(Entity entity, Container inventory) {
+        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+            entity.spawnAtLocation(inventory.getItem(slot));
+            inventory.setItem(slot, ItemStack.EMPTY);
+        }
+    }
+
     private static void dropArmorStand(ArmorStand stand) {
         for (EquipmentSlot slot : EquipmentSlot.values()) {
             ItemStack item = stand.getItemBySlot(slot);
@@ -86,20 +116,19 @@ final class EntityDrops {
     }
 
     /**
-     * What the game drops for the mob outside its loot table: saddles, horse and allay inventories,
-     * then the equipment it picked up or was given, then the inventory of villagers and piglins.
+     * What the mob carries outside its loot table: the inventory of villagers, piglins, allays and
+     * horses, then the saddle or the chest the game drops, then the equipment it picked up or was given.
      */
     private static void dropCarried(LivingEntity living) {
+        if (living instanceof InventoryCarrier carrier) {
+            dropInventory(living, carrier.getInventory());
+        }
+        if (living instanceof AbstractHorse horse) {
+            dropInventory(living, ((AbstractHorseAccessor) horse).chunklimits$inventory());
+        }
         ((LivingEntityInvoker) living).chunklimits$dropEquipment();
         if (living instanceof Mob mob) {
             dropPreservedEquipment(mob);
-        }
-        if (living instanceof InventoryCarrier carrier) {
-            SimpleContainer inventory = carrier.getInventory();
-            for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
-                living.spawnAtLocation(inventory.getItem(slot));
-                inventory.setItem(slot, ItemStack.EMPTY);
-            }
         }
     }
 

@@ -306,7 +306,7 @@ public final class Removals {
             LOGGER.error(
                     done
                             ? ActionMessages.removedWithErrorLog(incident, isBlock, target, position)
-                            : ActionMessages.failedLog(incident, isBlock, target, position),
+                            : ActionMessages.failedWithErrorLog(incident, isBlock, target, position),
                     e);
             return done;
         }

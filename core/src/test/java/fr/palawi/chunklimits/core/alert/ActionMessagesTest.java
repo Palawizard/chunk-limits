@@ -66,6 +66,14 @@ class ActionMessagesTest {
     }
 
     @Test
+    void logsARemovalThatThrewAndLeftItsTarget() {
+        assertEquals(
+                "[Chunk Limits] #1 hoppers: could not remove minecraft:donkey at minecraft:overworld 1 2 3:"
+                        + " an error was thrown, and part of what it held may be on the ground",
+                ActionMessages.failedWithErrorLog(hoppers(), false, "minecraft:donkey", new Position(1, 2, 3)));
+    }
+
+    @Test
     void logsTheSkippedRemovals() {
         Incident incident = hoppers();
         assertEquals(
