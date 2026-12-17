@@ -226,7 +226,7 @@ function Invoke-SmokeScenarios {
     # The removal scenarios log the water sources the level cannot break, and the entities
     # and the hopper whose drops throw; Forge also logs that exception where the test item throws it.
     Invoke-Server -JavaExe $JavaExe -LaunchArgs $traceArgs -Boot 'boot 1: command, join, hooks and limits' `
-        -ExpectedModError '/WARN\].*could not break minecraft:water at minecraft:the_end |/ERROR\].* zombies: could not remove minecraft:zombie at minecraft:overworld 4227 200 4003$|/ERROR\].* carriers: could not remove minecraft:(chest_boat|armor_stand) at minecraft:overworld 424[27] 200 4007$|/ERROR\].* hoppers: broke minecraft:hopper at minecraft:overworld 4237 201 4013, .*but an error was thrown|/EVENTBUS\]: Exception caught during firing event: The test item cq-throw was dropped$' -WhileRunning {
+        -ExpectedModError '/WARN\].*could not break minecraft:water at minecraft:the_end |/ERROR\].* zombies: could not remove minecraft:zombie at minecraft:overworld 4227 200 4003: an error was thrown|/ERROR\].* carriers: could not remove minecraft:\w+ at minecraft:overworld 42[45]\d 200 40[01]\d: an error was thrown|/ERROR\].* hoppers: broke minecraft:hopper at minecraft:overworld 4237 201 4013, .*but an error was thrown|/EVENTBUS\]: Exception caught during firing event: The test item cq-throw was dropped$' -WhileRunning {
         $expected = [regex]::Escape("$($modProps['mod_name']) $($modProps['mod_version'])")
         Invoke-SmokeRcon -Command $modProps['mod_id'] -Pattern "^$expected$" | Out-Null
         Invoke-SmokeJoin -JavaExe $JavaExe
