@@ -131,7 +131,7 @@ function Wait-SmokeSleep {
 function Invoke-SmokeSleepingTeleport {
     # StaffBot lies down in a bed on a platform 9 blocks above the incident and teleports there: it
     # must wake up first, or the game would put it back beside the bed, and land facing the way it did
-    # before, not the bed.
+    # before. Waking up turns a player to the bed, here 90 degrees.
     param([int]$Id, [int]$X, [int]$Y, [int]$Z)
     $bedX = $X + 1
     $bedY = $Y + 9
@@ -140,7 +140,7 @@ function Invoke-SmokeSleepingTeleport {
     Invoke-SmokeRcon -Command "setblock $bedX $bedY $Z minecraft:red_bed[part=foot,facing=south]" -Pattern 'Changed the block' | Out-Null
     Invoke-SmokeRcon -Command "setblock $bedX $bedY $($Z + 1) minecraft:red_bed[part=head,facing=south]" -Pattern 'Changed the block' | Out-Null
     $beside = [string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0:0.0} {1:0.0} {2:0.0}', $X + 0.5, $bedY, $Z + 0.5)
-    Move-SmokeBot -Name 'StaffBot' -Position $beside -Yaw 90
+    Move-SmokeBot -Name 'StaffBot' -Position $beside -Yaw 45
     # The bed refuses until the server's next tick makes it night.
     Wait-SmokeSleep -Asleep $true -What 'StaffBot did not lie down in the bed' -Retry {
         Invoke-SmokeRcon -Command "tellraw StaffBot `"joinbot:use-item-on $bedX $bedY $Z`"" -Pattern '^$' | Out-Null
@@ -149,7 +149,7 @@ function Invoke-SmokeSleepingTeleport {
     Wait-SmokeSleep -Asleep $false -What 'StaffBot still slept after tp'
     $at = [string]::Format([Globalization.CultureInfo]::InvariantCulture, '[{0:0.0}d, {1:0.0}d, {2:0.0}d]', $X + 0.5, $Y, $Z + 0.5)
     Invoke-SmokeRcon -Command 'data get entity StaffBot Pos' -Pattern ([regex]::Escape($at)) | Out-Null
-    Invoke-SmokeRcon -Command 'data get entity StaffBot Rotation' -Pattern ([regex]::Escape('[90.0f, 0.0f]')) | Out-Null
+    Invoke-SmokeRcon -Command 'data get entity StaffBot Rotation' -Pattern ([regex]::Escape('[45.0f, 0.0f]')) | Out-Null
     Start-Sleep -Seconds 1
     Invoke-SmokeRcon -Command 'data get entity StaffBot Pos' -Pattern ([regex]::Escape($at)) | Out-Null
     Invoke-SmokeRcon -Command "fill $($X - 1) $($bedY - 1) $($Z - 1) $($X + 2) $bedY $($Z + 2) minecraft:air" -Pattern 'Successfully filled' | Out-Null
