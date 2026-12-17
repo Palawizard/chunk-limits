@@ -42,14 +42,16 @@ final class EntityDrops {
                 dropMinecartTnt(minecart);
             }
         } else if (entity instanceof AbstractMinecart minecart) {
-            // Drops the minecart and its contents under doEntityDrops, and removes it.
+            // Removes the minecart with its contents dropped, and drops it as an item under doEntityDrops.
             minecart.destroy(level.damageSources().generic());
         } else if (entity instanceof Boat boat) {
-            // Drops the boat and its contents without removing it; the game checks doEntityDrops before.
+            // Removed first, with the contents of a chest boat dropped: should one of them throw, the
+            // boat stays and its item is not on the ground yet. destroy only drops the boat, and the
+            // game checks doEntityDrops before it.
+            boat.discard();
             if (drops) {
                 ((BoatInvoker) boat).chunklimits$destroy(level.damageSources().generic());
             }
-            boat.discard();
         } else if (entity instanceof HangingEntity hanging) {
             // Item frames and paintings check doEntityDrops themselves.
             hanging.dropItem(null);

@@ -37,7 +37,7 @@ final class EntityDrops {
             // destroy(DamageSource) would prime the TNT of a moving minecart; destroy(Item) only drops it.
             minecart.destroy(Items.TNT_MINECART);
         } else if (entity instanceof VehicleEntity vehicle) {
-            // Drops the vehicle, and the contents of a chest boat or minecart, under doEntityDrops.
+            // Removes the vehicle with its contents dropped, and drops it as an item under doEntityDrops.
             ((VehicleEntityInvoker) vehicle)
                     .chunklimits$destroy(level.damageSources().generic());
         } else if (entity instanceof BlockAttachedEntity attached) {
