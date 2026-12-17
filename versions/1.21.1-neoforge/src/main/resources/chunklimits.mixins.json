@@ -18,6 +18,7 @@
     "LightningConversionMixin",
     "LivingEntityInvoker",
     "MinecraftServerMixin",
+    "MobEquipmentInvoker",
     "MobMixin",
     "MushroomCowMixin",
     "PersistentEntitySectionManagerAccessor",

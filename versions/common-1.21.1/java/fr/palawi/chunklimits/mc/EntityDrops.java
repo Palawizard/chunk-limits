@@ -1,8 +1,10 @@
 package fr.palawi.chunklimits.mc;
 
 import fr.palawi.chunklimits.mixin.LivingEntityInvoker;
+import fr.palawi.chunklimits.mixin.MobEquipmentInvoker;
 import fr.palawi.chunklimits.mixin.VehicleEntityInvoker;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
@@ -21,7 +23,9 @@ import net.minecraft.world.level.GameRules;
 /**
  * Removes an entity with what it carries (REM-01): its inventory, its equipment with a guaranteed
  * drop, and itself as an item for vehicles and decorations; no loot table and no experience.
- * Drops follow {@code doEntityDrops}. One copy per version.
+ * Drops follow {@code doEntityDrops}, except what a chest boat or a container minecart holds, which
+ * the game always drops. Should a drop throw, the entity stays with what it has not dropped yet. One
+ * copy per version.
  */
 final class EntityDrops {
     private EntityDrops() {}
@@ -60,7 +64,6 @@ final class EntityDrops {
     }
 
     private static void dropArmorStand(ArmorStand stand) {
-        stand.spawnAtLocation(new ItemStack(Items.ARMOR_STAND));
         for (EquipmentSlot slot : EquipmentSlot.values()) {
             ItemStack item = stand.getItemBySlot(slot);
             if (!item.isEmpty()) {
@@ -68,6 +71,7 @@ final class EntityDrops {
                 stand.setItemSlot(slot, ItemStack.EMPTY);
             }
         }
+        stand.spawnAtLocation(new ItemStack(Items.ARMOR_STAND));
     }
 
     /**
@@ -77,10 +81,25 @@ final class EntityDrops {
     private static void dropCarried(LivingEntity living) {
         ((LivingEntityInvoker) living).chunklimits$dropEquipment();
         if (living instanceof Mob mob) {
-            mob.dropPreservedEquipment();
+            dropPreservedEquipment(mob);
         }
         if (living instanceof InventoryCarrier carrier) {
-            carrier.getInventory().removeAllItems().forEach(living::spawnAtLocation);
+            SimpleContainer inventory = carrier.getInventory();
+            for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+                living.spawnAtLocation(inventory.getItem(slot));
+                inventory.setItem(slot, ItemStack.EMPTY);
+            }
+        }
+    }
+
+    /** The equipment whose drop is guaranteed: a drop chance over 1. */
+    private static void dropPreservedEquipment(Mob mob) {
+        for (EquipmentSlot slot : EquipmentSlot.values()) {
+            ItemStack item = mob.getItemBySlot(slot);
+            if (!item.isEmpty() && ((MobEquipmentInvoker) mob).chunklimits$equipmentDropChance(slot) > 1.0f) {
+                mob.spawnAtLocation(item);
+                mob.setItemSlot(slot, ItemStack.EMPTY);
+            }
         }
     }
 }

@@ -4,6 +4,7 @@ import fr.palawi.chunklimits.mixin.BoatInvoker;
 import fr.palawi.chunklimits.mixin.LivingEntityInvoker;
 import fr.palawi.chunklimits.mixin.MobEquipmentInvoker;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
@@ -23,7 +24,9 @@ import net.minecraft.world.level.GameRules;
 /**
  * Removes an entity with what it carries (REM-01): its inventory, its equipment with a guaranteed
  * drop, and itself as an item for vehicles and decorations; no loot table and no experience.
- * Drops follow {@code doEntityDrops}. One copy per version.
+ * Drops follow {@code doEntityDrops}, except what a chest boat or a container minecart holds, which
+ * the game always drops. Should a drop throw, the entity stays with what it has not dropped yet. One
+ * copy per version.
  */
 final class EntityDrops {
     private EntityDrops() {}
@@ -37,10 +40,10 @@ final class EntityDrops {
         boolean drops = level.getGameRules().getBoolean(GameRules.RULE_DOENTITYDROPS);
         if (entity instanceof MinecartTNT minecart) {
             // destroy(DamageSource) would prime the TNT of a moving minecart.
-            minecart.discard();
             if (drops) {
-                dropMinecartTnt(minecart);
+                minecart.spawnAtLocation(new ItemStack(Items.TNT_MINECART));
             }
+            minecart.discard();
         } else if (entity instanceof AbstractMinecart minecart) {
             // Removes the minecart with its contents dropped, and drops it as an item under doEntityDrops.
             minecart.destroy(level.damageSources().generic());
@@ -71,16 +74,7 @@ final class EntityDrops {
         }
     }
 
-    private static void dropMinecartTnt(MinecartTNT minecart) {
-        ItemStack item = new ItemStack(Items.TNT_MINECART);
-        if (minecart.hasCustomName()) {
-            item.setHoverName(minecart.getCustomName());
-        }
-        minecart.spawnAtLocation(item);
-    }
-
     private static void dropArmorStand(ArmorStand stand) {
-        stand.spawnAtLocation(new ItemStack(Items.ARMOR_STAND));
         for (EquipmentSlot slot : EquipmentSlot.values()) {
             ItemStack item = stand.getItemBySlot(slot);
             if (!item.isEmpty()) {
@@ -88,6 +82,7 @@ final class EntityDrops {
                 stand.setItemSlot(slot, ItemStack.EMPTY);
             }
         }
+        stand.spawnAtLocation(new ItemStack(Items.ARMOR_STAND));
     }
 
     /**
@@ -100,7 +95,11 @@ final class EntityDrops {
             dropPreservedEquipment(mob);
         }
         if (living instanceof InventoryCarrier carrier) {
-            carrier.getInventory().removeAllItems().forEach(living::spawnAtLocation);
+            SimpleContainer inventory = carrier.getInventory();
+            for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+                living.spawnAtLocation(inventory.getItem(slot));
+                inventory.setItem(slot, ItemStack.EMPTY);
+            }
         }
     }
 
@@ -109,8 +108,8 @@ final class EntityDrops {
         for (EquipmentSlot slot : EquipmentSlot.values()) {
             ItemStack item = mob.getItemBySlot(slot);
             if (!item.isEmpty() && ((MobEquipmentInvoker) mob).chunklimits$equipmentDropChance(slot) > 1.0f) {
-                mob.setItemSlot(slot, ItemStack.EMPTY);
                 mob.spawnAtLocation(item);
+                mob.setItemSlot(slot, ItemStack.EMPTY);
             }
         }
     }
