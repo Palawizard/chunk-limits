@@ -108,6 +108,9 @@ function Get-SmokeVerdict {
             $problems.Add("it exited with code $ExitCode after the stop command.")
         }
         if ($Log -notmatch 'All dimensions are saved') { $problems.Add('it did not finish saving the world on shutdown.') }
+        # The server saves the world and can exit with code 0 after a crash too.
+        $crash = $lines | Where-Object { $_ -match 'Encountered an unexpected exception|crash report has been saved to|unable to save this crash report' } | Select-Object -First 1
+        if ($crash) { $problems.Add("the server crashed: $($crash.Trim())") }
         # The mod's own logger, the loader warning about the mod's resources (pack.mcmeta), and
         # Mixin messages about the mod's mixin config or refmap.
         $modPattern = "/(WARN|ERROR)\].*(\[$ModId/|mod:$ModId|$ModId\.(mixins|refmap)\.json)"

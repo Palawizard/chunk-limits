@@ -172,12 +172,15 @@ try {
     Test-OneProblem @{ ExpectedModError = 'config error, defaults in use' } "*did not log the expected error 'config error, defaults in use'*" `
         'Get-SmokeVerdict fails a boot that did not log the error it expects'
 
-    $gameError = "$stamp [Server thread/ERROR] [minecraft/MinecraftServer]: Encountered an unexpected exception`n"
+    $otherFrame = "`tat net.minecraft.server.level.ServerLevel.tick(ServerLevel.java:300)"
+    $crash = "[Server thread/ERROR] [minecraft/MinecraftServer]: Encountered an unexpected exception"
+    Test-OneProblem @{ Log = "$bootLog$stamp $crash`n$otherFrame" } "*the server crashed: *$(Get-LikeLiteral $crash)" 'Get-SmokeVerdict fails a server that crashed outside the mod, saved the world and exited with code 0'
+
+    $gameError = "$stamp [Server thread/ERROR] [minecraft/Util]: No key layers in MapLike`n"
     $modFrame = 'at TRANSFORMER/chunklimits@0.1.0/fr.palawi.chunklimits.mc.LimitServer.tick(LimitServer.java:11)'
     foreach ($frame in $modFrame, 'at net.minecraft.server.level.ServerLevel.handler$zza000$chunklimits$tick(ServerLevel.java:512)') {
         Test-OneProblem @{ Log = "$bootLog$gameError`t$frame" } "*thrown through the mod: $(Get-LikeLiteral $frame)" "Get-SmokeVerdict fails on a stack trace with '$frame'"
     }
-    $otherFrame = "`tat net.minecraft.server.level.ServerLevel.tick(ServerLevel.java:300)"
     Assert-That (@((Get-Verdict @{ Log = "$bootLog$gameError$otherFrame" }).Problems).Count -eq 0) 'Get-SmokeVerdict leaves out a stack trace that does not go through the mod'
     $expectedTrace = "$bootLog$stamp $configError`njava.lang.IllegalStateException: test`n`t$modFrame`n"
     $verdict = Get-Verdict @{ Log = $expectedTrace; ExpectedModError = 'config error, defaults in use' }
