@@ -13,7 +13,10 @@
 #     summoned by a scheduled datapack function is let through;
 #   - a mooshroom sheared by a dispenser becomes a cow over the limit, a tadpole grows into a frog
 #     over a limit of 0, and a pig and a villager struck by lightning turn into a zombified piglin
-#     and a witch over limits of 0: the conversions are let through.
+#     and a witch over limits of 0: the conversions are let through;
+#   - an iron golem built by a dispenser, a cod a dispenser empties from its bucket and a zombie that
+#     turns into a drowned are let through over limits of 0, as their blocks, bucket or old mob are
+#     used up.
 # A reload to rules without the hoppers rule closes the hopper incidents, each logged, and answers
 # their number. In the same chunk: an armor stand placed by PlainBot and a boat from a dispenser are
 # let through over a limit of 0, a spawner spawns no cow (the pig riding each cow it makes is added
@@ -35,7 +38,10 @@ $denyRules = @'
     {"name": "cows", "kind": "entities", "targets": ["minecraft:cow"], "limit": 2},
     {"name": "frogs", "kind": "entities", "targets": ["minecraft:frog"], "limit": 0},
     {"name": "piglins", "kind": "entities", "targets": ["minecraft:zombified_piglin"], "limit": 0},
-    {"name": "witches", "kind": "entities", "targets": ["minecraft:witch"], "limit": 0}
+    {"name": "witches", "kind": "entities", "targets": ["minecraft:witch"], "limit": 0},
+    {"name": "golems", "kind": "entities", "targets": ["minecraft:iron_golem"], "limit": 0},
+    {"name": "cods", "kind": "entities", "targets": ["minecraft:cod"], "limit": 0},
+    {"name": "drowned", "kind": "entities", "targets": ["minecraft:drowned"], "limit": 0}
   ]
 }
 '@
@@ -86,7 +92,7 @@ function Invoke-SmokeDenials {
     Invoke-SmokeRcon -Command "kill @e[type=!minecraft:player,x=$x0,y=190,z=$z0,dx=16,dy=40,dz=16]" | Out-Null
     Start-Sleep -Seconds 2
     Write-SmokeConfig $denyRules
-    Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 7 rules' | Out-Null
+    Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 10 rules' | Out-Null
 
     $offset = Get-SmokeLogOffset
     $plainOffset = (Get-JoinBotLog $serverDir 'PlainBot').Length
@@ -223,6 +229,29 @@ function Invoke-SmokeDenials {
     Invoke-SmokeRcon -Command "kill @e[type=minecraft:witch,x=$x0,y=190,z=$z0,dx=16,dy=40,dz=16]" -Pattern 'Killed' | Out-Null
     Invoke-SmokeRcon -Command "fill $x0 200 $z0 $($x0 + 15) 201 $($z0 + 15) minecraft:air replace minecraft:fire" -Pattern 'Successfully filled|No blocks were filled' | Out-Null
     Write-Host '  a sheared mooshroom, a grown tadpole and a pig and a villager struck by lightning were let through over their limits'
+
+    # Creations that use up something: blocks, a bucket, the zombie. A block or a mob made by a command
+    # is always let through, so dispensers do the last step.
+    $offset = Get-SmokeLogOffset
+    Invoke-SmokeRcon -Command 'setblock 4203 200 4002 minecraft:iron_block' -Pattern 'Changed the block' | Out-Null
+    Invoke-SmokeRcon -Command 'fill 4202 201 4002 4204 201 4002 minecraft:iron_block' -Pattern 'Successfully filled' | Out-Null
+    Invoke-SmokeRcon -Command "setblock 4203 203 4002 minecraft:dispenser[facing=down]{Items:[$(Get-SmokeItemNbt $versionSettings 'minecraft:carved_pumpkin' -Slot 0)]}" -Pattern 'Changed the block' | Out-Null
+    Invoke-SmokeRcon -Command 'setblock 4203 204 4002 minecraft:redstone_block' -Pattern 'Changed the block' | Out-Null
+    Wait-SmokeCount -X $x0 -Z $z0 -Rule 'golems' -Count 1
+    Invoke-SmokeRcon -Command "kill @e[type=minecraft:iron_golem,x=$x0,y=190,z=$z0,dx=16,dy=40,dz=16]" -Pattern 'Killed' | Out-Null
+    # The cod and its water stay in a glass box.
+    Invoke-SmokeRcon -Command 'fill 4202 205 4006 4204 207 4008 minecraft:glass hollow' -Pattern 'Successfully filled' | Out-Null
+    Invoke-SmokeRcon -Command "setblock 4203 207 4007 minecraft:dispenser[facing=down]{Items:[$(Get-SmokeItemNbt $versionSettings 'minecraft:cod_bucket' -Slot 0)]}" -Pattern 'Changed the block' | Out-Null
+    Invoke-SmokeRcon -Command 'setblock 4203 208 4007 minecraft:redstone_block' -Pattern 'Changed the block' | Out-Null
+    Wait-SmokeCount -X $x0 -Z $z0 -Rule 'cods' -Count 1
+    Invoke-SmokeRcon -Command 'summon minecraft:zombie 4194.5 200 4009.5 {DrownedConversionTime:1}' -Pattern 'Summoned' | Out-Null
+    Wait-SmokeCount -X $x0 -Z $z0 -Rule 'drowned' -Count 1
+    if ((Get-ServerLogText $serverDir).Substring($offset) -match 'Refused \d+ (golems|cods|drowned)') { throw "A creation was refused: $($matches[0])" }
+    foreach ($type in 'cod', 'drowned', 'item') {
+        Invoke-SmokeRcon -Command "kill @e[type=minecraft:$type,x=$x0,y=190,z=$z0,dx=16,dy=40,dz=16]" | Out-Null
+    }
+    Invoke-SmokeRcon -Command 'fill 4202 200 4002 4204 208 4008 minecraft:air' -Pattern 'Successfully filled' | Out-Null
+    Write-Host '  an iron golem and a cod from dispensers and a zombie turned drowned were let through over limits of 0'
 }
 
 $sourceRules = @'
