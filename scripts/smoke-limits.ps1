@@ -101,6 +101,14 @@ function Get-SmokeCount {
     return [int]$found.Groups[1].Value
 }
 
+function Clear-SmokeWildCows {
+    # The cows of the world generation, at any height, in the chunk and up to three chunks around it.
+    param([int]$X, [int]$Z)
+    Invoke-SmokeRcon -Command "kill @e[type=minecraft:cow,x=$($X - 48),y=-64,z=$($Z - 48),dx=112,dy=400,dz=112]" | Out-Null
+    # A killed mob counts until its 20-tick death animation ends.
+    Start-Sleep -Seconds 2
+}
+
 function Wait-SmokeCount {
     param([int]$X, [int]$Z, [string]$Rule, [int]$Count, [int]$Seconds = 15)
     $deadline = (Get-Date).AddSeconds($Seconds)
@@ -390,6 +398,9 @@ function Invoke-SmokeLimits {
         }
         Invoke-SmokeRcon -Command 'op StaffBot' -Pattern 'Made StaffBot a server operator|Nothing changed' | Out-Null
         Invoke-SmokeRcon -Command 'deop PlainBot' -Pattern 'Made PlainBot no longer a server operator|Nothing changed' | Out-Null
+        # The world has a random seed: no monster may kill an idle client, nor a wild animal spawn in a
+        # chunk whose count is checked. The scenarios that need the game rule turn it on for their time.
+        Invoke-SmokeRcon -Command 'gamerule doMobSpawning false' -Pattern 'doMobSpawning' | Out-Null
         $starter = Invoke-SmokeStarterRules
         Invoke-SmokeReloadedRules -Starter $starter
         Invoke-SmokeDenials

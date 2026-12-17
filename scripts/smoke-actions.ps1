@@ -91,7 +91,7 @@ function Invoke-SmokeDenials {
     Invoke-SmokeRcon -Command "fill $x0 199 $z0 $($x0 + 15) 199 $($z0 + 15) minecraft:stone" -Pattern 'Successfully filled|No blocks were filled' | Out-Null
     Invoke-SmokeRcon -Command "fill $x0 200 $z0 $($x0 + 15) 210 $($z0 + 15) minecraft:air" -Pattern 'Successfully filled|No blocks were filled' | Out-Null
     Invoke-SmokeRcon -Command "kill @e[type=!minecraft:player,x=$x0,y=190,z=$z0,dx=16,dy=40,dz=16]" | Out-Null
-    Start-Sleep -Seconds 2
+    Clear-SmokeWildCows -X $x0 -Z $z0
     Write-SmokeConfig $denyRules
     Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 11 rules' | Out-Null
 
@@ -297,12 +297,14 @@ function Invoke-SmokeTrialSpawner {
     # spawns over the limit of 0 is let through. Breezes never spawn on their own.
     $offset = Get-SmokeLogOffset
     Invoke-SmokeRcon -Command 'fill 4203 200 4003 4207 202 4005 minecraft:air' -Pattern 'Successfully filled|No blocks were filled' | Out-Null
+    Invoke-SmokeRcon -Command 'gamerule doMobSpawning true' -Pattern 'doMobSpawning' | Out-Null
     $breeze = '{id:"minecraft:breeze",Pos:[4206.5d,200.0d,4004.5d],NoAI:1b}'
     Invoke-SmokeRcon -Command "setblock 4204 200 4004 minecraft:trial_spawner{spawn_data:{entity:$breeze},normal_config:{total_mobs:1.0f,simultaneous_mobs:1.0f}}" -Pattern 'Changed the block' | Out-Null
     try {
         Wait-SmokeCount -X $x0 -Z $z0 -Rule 'breezes' -Count 1 -Seconds 20
     } finally {
         Invoke-SmokeRcon -Command 'setblock 4204 200 4004 minecraft:air' -Pattern 'Changed the block' | Out-Null
+        Invoke-SmokeRcon -Command 'gamerule doMobSpawning false' -Pattern 'doMobSpawning' | Out-Null
     }
     if ((Get-ServerLogText $serverDir).Substring($offset) -match 'Refused \d+ breezes') { throw 'The mob of a trial spawner was refused.' }
     Invoke-SmokeRcon -Command "kill @e[type=minecraft:breeze,x=$x0,y=190,z=$z0,dx=16,dy=40,dz=16]" -Pattern 'Killed' | Out-Null
@@ -368,7 +370,9 @@ function Invoke-SmokeDenialSources {
     # The game's wandering trader spawner, near one of the clients: llamas leashed to a refused
     # trader would drop their leads. Trader and llamas are let through over limits of 0.
     $offset = Get-SmokeLogOffset
+    Invoke-SmokeRcon -Command 'gamerule doMobSpawning true' -Pattern 'doMobSpawning' | Out-Null
     $answer = Invoke-SmokeRcon -Command 'cqtest trader' -Pattern '^trader '
+    Invoke-SmokeRcon -Command 'gamerule doMobSpawning false' -Pattern 'doMobSpawning' | Out-Null
     if ($answer -notmatch '^trader at -?\d+ -?\d+ -?\d+ llamas (\d+) led (\d+) leads (\d+)') { throw "The wandering trader is not in the level: $answer" }
     $llamas = [int]$matches[1]
     if ([int]$matches[2] -ne $llamas -or [int]$matches[3] -ne 0) { throw "The llamas of the wandering trader lost their leads: $answer" }
