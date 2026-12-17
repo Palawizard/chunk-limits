@@ -64,8 +64,9 @@ function Wait-JoinBotLog {
     $deadline = (Get-Date).AddSeconds($Seconds)
     $process = $script:joinBots[$Name]
     while ($true) {
-        # Read before the log: a client that left has written all of it.
+        # Read before the log: once WaitForExit returns, a client that left has written all of it.
         $exited = $process -and $process.HasExited
+        if ($exited) { $process.WaitForExit() }
         if ((Get-JoinBotLog $serverDir $Name) -match $Pattern) { return }
         if ($exited) {
             $errors = (Get-Content -LiteralPath (Join-Path $serverDir "bot-$Name.err.log") -Tail 20 -ErrorAction SilentlyContinue) -join [Environment]::NewLine
@@ -222,8 +223,8 @@ function Invoke-SmokeScenarios {
     param([string]$JavaExe, [string[]]$LaunchArgs)
 
     $traceArgs = @("-D$($modProps['mod_id']).hookTrace=true") + $LaunchArgs
-    # The removal scenarios log the water sources the level cannot break, and the zombie and the
-    # hopper whose drops throw; Forge also logs that exception where the test item throws it.
+    # The removal scenarios log the water sources the level cannot break, and the entities
+    # and the hopper whose drops throw; Forge also logs that exception where the test item throws it.
     Invoke-Server -JavaExe $JavaExe -LaunchArgs $traceArgs -Boot 'boot 1: command, join, hooks and limits' `
         -ExpectedModError '/WARN\].*could not break minecraft:water at minecraft:the_end |/ERROR\].* zombies: could not remove minecraft:zombie at minecraft:overworld 4227 200 4003$|/ERROR\].* carriers: could not remove minecraft:(chest_boat|armor_stand) at minecraft:overworld 424[27] 200 4007$|/ERROR\].* hoppers: broke minecraft:hopper at minecraft:overworld 4237 201 4013, .*but an error was thrown|/EVENTBUS\]: Exception caught during firing event: The test item cq-throw was dropped$' -WhileRunning {
         $expected = [regex]::Escape("$($modProps['mod_name']) $($modProps['mod_version'])")
