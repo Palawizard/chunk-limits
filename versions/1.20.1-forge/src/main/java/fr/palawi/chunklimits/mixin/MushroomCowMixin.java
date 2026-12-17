@@ -12,8 +12,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * A sheared mooshroom becomes a cow without {@code convertTo}: the mooshroom is removed first. Forge
- * moves the body of {@code shear} to {@code shearInternal}, which shears and dispensers reach
- * without {@code shear}; the method is Forge's own, so it has no mapping.
+ * moves the body of {@code shear}, which a dispenser calls, to {@code shearInternal}, which a
+ * player's shears reach through {@code onSheared}; the method is Forge's own, so it has no mapping.
  */
 @Mixin(MushroomCow.class)
 abstract class MushroomCowMixin {
