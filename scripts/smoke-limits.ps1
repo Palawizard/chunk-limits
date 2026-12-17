@@ -396,6 +396,7 @@ function Invoke-SmokeLimits {
         Invoke-SmokeDenialSources
         Invoke-SmokeVillage
         Invoke-SmokeRemovals
+        Invoke-SmokeCarrierRemovals
         Invoke-SmokeLoadRemoval
         Invoke-SmokeMarkers
     } finally {
