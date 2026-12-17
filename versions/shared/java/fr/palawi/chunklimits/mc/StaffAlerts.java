@@ -45,7 +45,7 @@ public final class StaffAlerts {
         }
     }
 
-    /** A line that reports an action on the incident, which the cooldown never holds back (REM-04). */
+    /** A line that reports an action on the incident, held back by neither the cooldown nor the cap (REM-04). */
     void acted(Incident incident, AlertLine line, long tick) {
         if (gate.offer(incident.dimension(), incident.chunk(), incident.rule(), tick, true)
                 == AlertGate.Decision.SEND) {

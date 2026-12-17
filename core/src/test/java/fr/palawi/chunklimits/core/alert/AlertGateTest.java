@@ -67,6 +67,27 @@ class AlertGateTest {
     }
 
     @Test
+    void reportsTheFoldedLinesEachMinuteWhileActionsFillTheWindow() {
+        // Ten actions every 600 ticks: the window never has room.
+        for (int tick = 0; tick < 100; tick += 10) {
+            assertEquals(SEND, gate.offer(OVERWORLD, CHUNK, 0, tick, true));
+        }
+        assertEquals(FOLDED, gate.offer(OVERWORLD, ChunkKeys.pack(1, 0), 0, 100, false));
+        AlertGate next = gate.reloaded(COOLDOWN_TICKS, 10);
+        assertEquals(FOLDED, next.offer(OVERWORLD, ChunkKeys.pack(2, 0), 0, 200, false));
+        for (int tick = 201; tick < 2600; tick++) {
+            if (tick % 600 < 100 && tick % 10 == 0) {
+                assertEquals(SEND, next.offer(OVERWORLD, CHUNK, 0, tick, true));
+            }
+            if (tick == 1500) {
+                assertEquals(FOLDED, next.offer(OVERWORLD, ChunkKeys.pack(3, 0), 0, tick, false));
+            }
+            int expected = tick == 1300 ? 2 : 0;
+            assertEquals(expected, next.takeFolded(tick), "tick " + tick);
+        }
+    }
+
+    @Test
     void doesNotCountHeldBackLinesAgainstTheCap() {
         AlertGate small = new AlertGate(COOLDOWN_TICKS, 2);
         assertEquals(SEND, small.offer(OVERWORLD, CHUNK, 0, 0, false));
