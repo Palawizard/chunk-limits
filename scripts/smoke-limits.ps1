@@ -129,25 +129,32 @@ function Wait-SmokeSleep {
 }
 
 function Invoke-SmokeSleepingTeleport {
-    # StaffBot, standing at the incident, lies down in a bed beside it and teleports there again: it
-    # must wake up, or the game would put it back beside the bed later.
+    # StaffBot lies down in a bed on a platform 9 blocks above the incident and teleports there: it
+    # must wake up first, or the game would put it back beside the bed, and land facing the way it did
+    # before, not the bed.
     param([int]$Id, [int]$X, [int]$Y, [int]$Z)
     $bedX = $X + 1
+    $bedY = $Y + 9
     Invoke-SmokeRcon -Command 'time set midnight' -Pattern 'Set the time' | Out-Null
-    Invoke-SmokeRcon -Command "setblock $bedX $Y $Z minecraft:red_bed[part=foot,facing=south]" -Pattern 'Changed the block' | Out-Null
-    Invoke-SmokeRcon -Command "setblock $bedX $Y $($Z + 1) minecraft:red_bed[part=head,facing=south]" -Pattern 'Changed the block' | Out-Null
+    Invoke-SmokeRcon -Command "fill $($X - 1) $($bedY - 1) $($Z - 1) $($X + 2) $($bedY - 1) $($Z + 2) minecraft:stone" -Pattern 'Successfully filled' | Out-Null
+    Invoke-SmokeRcon -Command "setblock $bedX $bedY $Z minecraft:red_bed[part=foot,facing=south]" -Pattern 'Changed the block' | Out-Null
+    Invoke-SmokeRcon -Command "setblock $bedX $bedY $($Z + 1) minecraft:red_bed[part=head,facing=south]" -Pattern 'Changed the block' | Out-Null
+    $beside = [string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0:0.0} {1:0.0} {2:0.0}', $X + 0.5, $bedY, $Z + 0.5)
+    Move-SmokeBot -Name 'StaffBot' -Position $beside -Yaw 90
     # The bed refuses until the server's next tick makes it night.
     Wait-SmokeSleep -Asleep $true -What 'StaffBot did not lie down in the bed' -Retry {
-        Invoke-SmokeRcon -Command "tellraw StaffBot `"joinbot:use-item-on $bedX $Y $Z`"" -Pattern '^$' | Out-Null
+        Invoke-SmokeRcon -Command "tellraw StaffBot `"joinbot:use-item-on $bedX $bedY $Z`"" -Pattern '^$' | Out-Null
     }
     Send-SmokeBotRun -Name 'StaffBot' -Command "chunklimits tp $Id"
     Wait-SmokeSleep -Asleep $false -What 'StaffBot still slept after tp'
     $at = [string]::Format([Globalization.CultureInfo]::InvariantCulture, '[{0:0.0}d, {1:0.0}d, {2:0.0}d]', $X + 0.5, $Y, $Z + 0.5)
     Invoke-SmokeRcon -Command 'data get entity StaffBot Pos' -Pattern ([regex]::Escape($at)) | Out-Null
-    # Breaking the foot takes the head with it, so fill counts one block.
-    Invoke-SmokeRcon -Command "fill $bedX $Y $Z $bedX $Y $($Z + 1) minecraft:air" -Pattern 'Successfully filled' | Out-Null
+    Invoke-SmokeRcon -Command 'data get entity StaffBot Rotation' -Pattern ([regex]::Escape('[90.0f, 0.0f]')) | Out-Null
+    Start-Sleep -Seconds 1
+    Invoke-SmokeRcon -Command 'data get entity StaffBot Pos' -Pattern ([regex]::Escape($at)) | Out-Null
+    Invoke-SmokeRcon -Command "fill $($X - 1) $($bedY - 1) $($Z - 1) $($X + 2) $bedY $($Z + 2) minecraft:air" -Pattern 'Successfully filled' | Out-Null
     Invoke-SmokeRcon -Command 'time set day' -Pattern 'Set the time' | Out-Null
-    Write-Host '  a staff member asleep in a bed was woken up by tp'
+    Write-Host '  a staff member asleep in a bed was woken up by tp, and stayed at the incident facing the same way'
 }
 
 function Invoke-SmokeStarterRules {
