@@ -63,6 +63,9 @@ The hooks are the same on Forge 1.20.1, where these mixins differ because the ga
 | Commands run through `Commands.performCommand`, and datapack functions through `ServerFunctionManager.execute` without it | `CommandExecutionMixin` and `FunctionExecutionMixin`, in `versions/common-1.20.1` |
 | Forge moves the body of `MushroomCow.shear` to its own `shearInternal`, which shears and dispensers call | `MushroomCowMixin`, in the Forge band folder |
 | Only mobs can be on a lead, and the saved lead is a tag of the mob | `MobLeashAccessor`, in `versions/common-1.20.1` |
+| No `VehicleEntity` class: the boat has its own `destroy`, which drops it but does not remove it | `BoatInvoker` instead of `VehicleEntityInvoker`, in `versions/common-1.20.1` |
+| No `Mob.dropPreservedEquipment`, so a removal reads each slot's drop chance | `MobEquipmentInvoker`, in `versions/common-1.20.1` |
+| `updateRegistryTags` takes the registries as a parameter | `ReloadableServerResourcesMixin`, in `versions/common-1.20.1` |
 | No trial spawner (1.21) and no `/tick freeze` (1.20.3) | none |
 
 ## Rules
