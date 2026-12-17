@@ -5,6 +5,7 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.util.FakePlayerFactory;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
+import net.minecraftforge.event.entity.EntityTravelToDimensionEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.slf4j.LoggerFactory;
 
@@ -16,6 +17,11 @@ public final class CqTestForge {
                 CqTestCommands.register(event.getDispatcher(), FakePlayerFactory::getMinecraft));
         MinecraftForge.EVENT_BUS.addListener(
                 (EntityJoinLevelEvent event) -> CqTestCommands.onEntityJoin(event.getEntity()));
+        MinecraftForge.EVENT_BUS.addListener((EntityTravelToDimensionEvent event) -> {
+            if (CqTestCommands.staysInDimension(event.getEntity())) {
+                event.setCanceled(true);
+            }
+        });
         LoggerFactory.getLogger("cqtest").info("[cqtest] loaded on forge 1.20.1");
     }
 }

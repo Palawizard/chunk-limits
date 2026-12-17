@@ -58,13 +58,15 @@ import net.minecraft.world.phys.Vec3;
  * </ul>
  *
  * <p>An item named {@value #THROWING_ITEM} throws as it is dropped, as the loot of a broken modded
- * block or mob can.
+ * block or mob can. An entity with the tag {@value #STAYING_TAG} cannot change dimension, as when a
+ * protection mod forbids it.
  *
- * <p>Shared by the test mods of every band; each one registers the commands and passes the entities
- * that join a level with its loader's events.
+ * <p>Shared by the test mods of every band; each one registers the commands, passes the entities that
+ * join a level and asks whether an entity stays in its dimension, with its loader's events.
  */
 public final class CqTestCommands {
     private static final String THROWING_ITEM = "cq-throw";
+    private static final String STAYING_TAG = "cq_stay";
 
     private CqTestCommands() {}
 
@@ -74,6 +76,11 @@ public final class CqTestCommands {
                 && THROWING_ITEM.equals(item.getItem().getHoverName().getString())) {
             throw new IllegalStateException("The test item " + THROWING_ITEM + " was dropped");
         }
+    }
+
+    /** Whether to cancel the entity's change of dimension. */
+    public static boolean staysInDimension(Entity entity) {
+        return entity.getTags().contains(STAYING_TAG);
     }
 
     public static void register(

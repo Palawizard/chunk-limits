@@ -101,7 +101,14 @@ function Invoke-SmokeRemovals {
     Invoke-SmokeRcon -Command "$end run fill 1000 63 1000 1005 64 1002 minecraft:stone" -Pattern 'Successfully filled' | Out-Null
     $waterOffset = Get-SmokeLogOffset
     Invoke-SmokeRcon -Command "$end run fill 1001 64 1001 1004 64 1001 minecraft:water" -Pattern 'Successfully filled' | Out-Null
-    Wait-SmokeLog -Offset $waterOffset -Pattern '\[Chunk Limits\] #\d+ water 3/2 at minecraft:the_end ' | Out-Null
+    $water = (Wait-SmokeLog -Offset $waterOffset -Pattern '\[Chunk Limits\] #(\d+) water 3/2 at minecraft:the_end ').Groups[1].Value
+    # The test mod cancels the change of dimension of an entity with this tag.
+    Invoke-SmokeRcon -Command 'tag StaffBot add cq_stay' -Pattern 'Added tag' | Out-Null
+    Send-SmokeBotRun -Name 'StaffBot' -Command "chunklimits tp $water"
+    Wait-JoinBotLog -Name 'StaffBot' -Pattern "chat: The server refused the teleport to incident #$water in minecraft:the_end"
+    if ((Get-JoinBotLog $serverDir 'StaffBot') -match "Teleported to incident #$water ") { throw 'StaffBot was told that a cancelled teleport succeeded.' }
+    Invoke-SmokeRcon -Command 'tag StaffBot remove cq_stay' -Pattern 'Removed tag' | Out-Null
+    Write-Host '  a tp to another dimension that another mod cancels was answered as refused'
 
     $offset = Get-SmokeLogOffset
     $removalOffset = $offset

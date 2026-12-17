@@ -218,6 +218,11 @@ public final class LimitCommands {
         TeleportSpot spot = TeleportSpot.of(incident);
         int y = spot.onSurface() ? Game.surface(level, spot.x(), spot.z()) : spot.y();
         Game.teleport(player, level, spot.x() + 0.5, y, spot.z() + 0.5);
+        // Another mod can cancel a change of dimension, and the game does not say so.
+        if (player.serverLevel() != level) {
+            context.getSource().sendFailure(Game.component(CommandLines.notTeleported(incident)));
+            return 0;
+        }
         send(context, List.of(CommandLines.teleported(incident)));
         return 1;
     }

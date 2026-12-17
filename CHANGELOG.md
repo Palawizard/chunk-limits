@@ -13,6 +13,7 @@ All notable changes to Chunk Limits are listed here. The format follows [Keep a 
 - A config file that is a link to a missing file is reported as an error, instead of having the defaults written over it.
 - A default config that could not be written whole, on a full disk for example, is reported as such.
 - The staff line about a removal is always sent, even past the cap of lines per minute.
+- `/chunklimits tp` answers that the teleport was refused when another mod cancels the change of dimension, instead of saying it succeeded.
 - A staff member who uses `[Teleport]` or `/chunklimits tp` while sleeping is woken up first, instead of being put back beside the bed on waking up.
 
 ## [0.1.0] - 2026-12-14
