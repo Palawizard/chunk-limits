@@ -246,7 +246,8 @@ function Invoke-SmokeLoadRemoval {
         Invoke-SmokeRcon -Command "forceload add $x $z" -Pattern '^Marked chunk' | Out-Null
         Wait-SmokeLoaded @("$x 200 $z")
         Wait-SmokeCount -X $x -Z $z -Rule 'cows' -Count 2
-        $removed = [regex]::Matches((Get-ServerLogText $serverDir).Substring($offset), 'removed minecraft:cow at minecraft:overworld 43[23]\d ').Count
+        # By their exact height and z: wild cows of the next chunk can be removed too.
+        $removed = [regex]::Matches((Get-ServerLogText $serverDir).Substring($offset), 'removed minecraft:cow at minecraft:overworld 43[23]\d 200 3848,').Count
         if ($removed -ne 3) { throw "Loading the chunk removed $removed cows, expected 3." }
     } finally {
         Invoke-SmokeRcon -Command "forceload remove $x $z" | Out-Null
