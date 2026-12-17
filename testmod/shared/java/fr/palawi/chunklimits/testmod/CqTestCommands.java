@@ -23,14 +23,19 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.horse.TraderLlama;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.monster.Pillager;
 import net.minecraft.world.entity.npc.WanderingTraderSpawner;
+import net.minecraft.world.entity.raid.Raid;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.UseOnContext;
@@ -54,7 +59,9 @@ import net.minecraft.world.phys.Vec3;
  *       position, as a machine of another mod does, and answers the result;
  *   <li>{@code trader} has the game's wandering trader spawner bring a trader with its llamas near
  *       a player, trying until its one in ten roll passes, and answers whether the trader is in the
- *       level, its llamas around it, how many of them it leads and the leads lying on the ground.
+ *       level, its llamas around it, how many of them it leads and the leads lying on the ground;
+ *   <li>{@code raid <pos>} has a pillager join a raid at that position as the waves do, on a later
+ *       task of the server: what a command adds is always let through.
  * </ul>
  *
  * <p>An item named {@value #THROWING_ITEM} throws as it is dropped, as the loot of a broken modded
@@ -105,7 +112,22 @@ public final class CqTestCommands {
                 .then(Commands.literal("fakeplace")
                         .then(Commands.argument("pos", BlockPosArgument.blockPos())
                                 .executes(context -> fakePlace(context, fakePlayer))))
-                .then(Commands.literal("trader").executes(CqTestCommands::trader)));
+                .then(Commands.literal("trader").executes(CqTestCommands::trader))
+                .then(Commands.literal("raid")
+                        .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                                .executes(CqTestCommands::raid))));
+    }
+
+    private static int raid(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        ServerLevel level = context.getSource().getLevel();
+        BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
+        MinecraftServer server = level.getServer();
+        server.tell(new TickTask(server.getTickCount(), () -> {
+            Pillager pillager = new Pillager(EntityType.PILLAGER, level);
+            pillager.setNoAi(true);
+            new Raid(0, level, pos).joinRaid(1, pillager, pos, false);
+        }));
+        return answer(context, "raid asked");
     }
 
     private static int trader(CommandContext<CommandSourceStack> context) {
