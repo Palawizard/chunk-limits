@@ -18,11 +18,12 @@
 # While the End chunk is loaded, StaffBot's tp to the water incident is cancelled as another mod can,
 # and answered as refused.
 # In the next chunk east, over limits of 0: a chest boat, a TNT minecart, an item frame, an armor
-# stand, a villager and a saddled donkey with a chest, each with what it carries on the ground, once;
-# a fixed item frame, one that never drops its item and one with a map, whose marker goes; eight kinds
-# of entities whose item throws, which stay with what they have not dropped; with doEntityDrops off,
+# stand, a villager, a saddled donkey with a chest, an enderman with a block and a falling block, each
+# with what it carries on the ground, once; two falling blocks the game would not drop (CancelDrop,
+# DropItem off); a fixed item frame, one that never drops its item and one with a map, whose marker
+# goes; eight kinds of entities whose item throws, which stay with what they have not dropped; with doEntityDrops off,
 # a chest boat and a chest minecart that drop their contents alone, and an item frame, an armor
-# stand, a TNT minecart, a boat and a vindicator that drop nothing.
+# stand, a TNT minecart, a boat, a vindicator, an enderman and a falling block that drop nothing.
 # Last, 5 cows in a chunk no player loads: they leave the count when it unloads and come back when
 # it loads; over a limit of 2 while it is unloaded, with a pass every hour, loading the chunk again
 # removes 3 of them at once.
@@ -223,7 +224,7 @@ function Invoke-SmokeRemovals {
 }
 
 $smokeCarrierTypes = 'chest_boat', 'tnt_minecart', 'item_frame', 'armor_stand', 'villager', 'donkey', 'boat', 'vindicator', 'allay',
-    'chest_minecart', 'strider' | ForEach-Object { "minecraft:$_" }
+    'chest_minecart', 'strider', 'enderman', 'falling_block' | ForEach-Object { "minecraft:$_" }
 
 function Get-SmokeCarrierRules {
     param([bool]$Remove)
@@ -296,8 +297,20 @@ function Invoke-SmokeCarrierRemovals {
         @{ Type = 'donkey'; X = 13; Z = 13; Drops = 'minecraft:chest=1 minecraft:gold_ingot=4 minecraft:iron_sword=1 minecraft:saddle=1'
             Nbt = "NoAI:1b,ChestedHorse:1b,SaddleItem:$(Get-SmokeItemNbt $versionSettings 'minecraft:saddle'),Items:[$gold,$cursed]" }
     )
+    # Four more on a platform above the first two rows. A falling block without gravity stays where it is,
+    # and its negative age keeps the game from dropping it.
+    Invoke-SmokeRcon -Command "fill $x0 205 $($z0 + 1) $($x0 + 15) 205 $($z0 + 10) minecraft:stone" -Pattern 'Successfully filled' | Out-Null
+    $enderman = 'NoAI:1b,carriedBlockState:{Name:"minecraft:grass_block"}'
+    $falling = 'NoGravity:1b,Time:-10000,BlockState:{Name:"minecraft:sand"}'
+    $carriers += @(
+        @{ Type = 'enderman'; X = 2; Y = 206; Z = 3; Drops = 'minecraft:grass_block=1'; Nbt = $enderman }
+        @{ Type = 'falling_block'; X = 7; Y = 206; Z = 3; Drops = 'minecraft:sand=1'; Nbt = $falling }
+        @{ Type = 'falling_block'; X = 13; Y = 206; Z = 3; Drops = ''; Nbt = "$falling,CancelDrop:1b" }
+        @{ Type = 'falling_block'; X = 13; Y = 206; Z = 8; Drops = ''; Nbt = "$falling,DropItem:0b" }
+    )
     foreach ($carrier in $carriers) {
-        Invoke-SmokeRcon -Command "summon minecraft:$($carrier.Type) $($x0 + $carrier.X).5 200 $($z0 + $carrier.Z).5 {$($carrier.Nbt)}" -Pattern 'Summoned' | Out-Null
+        if (-not $carrier.Y) { $carrier.Y = 200 }
+        Invoke-SmokeRcon -Command "summon minecraft:$($carrier.Type) $($x0 + $carrier.X).5 $($carrier.Y) $($z0 + $carrier.Z).5 {$($carrier.Nbt)}" -Pattern 'Summoned' | Out-Null
     }
     Add-SmokeFramedMaps @("$($x0 + 2) $($z0 + 8)", "$($x0 + 13) $($z0 + 8)")
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'carriers' -Count $carriers.Count
@@ -308,9 +321,10 @@ function Invoke-SmokeCarrierRemovals {
     $log = (Get-ServerLogText $serverDir).Substring($offset)
     foreach ($carrier in $carriers) {
         $x = $x0 + $carrier.X
+        $y = $carrier.Y
         $z = $z0 + $carrier.Z
-        if ($log -notmatch "removed minecraft:$($carrier.Type) at minecraft:overworld $x 200 $z\b") { throw "No removal of the $($carrier.Type) at $x 200 $z is logged." }
-        $items = Get-SmokeGroundItems -From "$($x - 2) 199 $($z - 2)" -To "$($x + 2) 203 $($z + 2)"
+        if ($log -notmatch "removed minecraft:$($carrier.Type) at minecraft:overworld $x $y $z\b") { throw "No removal of the $($carrier.Type) at $x $y $z is logged." }
+        $items = Get-SmokeGroundItems -From "$($x - 2) $($y - 1) $($z - 2)" -To "$($x + 2) $($y + 3) $($z + 2)"
         if ($items -ne "items $($carrier.Drops)".Trim()) { throw "The removed $($carrier.Type) dropped '$items', expected '$($carrier.Drops)'." }
     }
     Invoke-SmokeRcon -Command 'cqtest mapmarkers' -Pattern '^mapmarkers 0\b' | Out-Null
@@ -319,6 +333,7 @@ function Invoke-SmokeCarrierRemovals {
 
     $box = "x=$x0,y=190,z=$z0,dx=16,dy=40,dz=16"
     Invoke-SmokeRcon -Command "kill @e[type=minecraft:item,$box]" -Pattern 'Killed' | Out-Null
+    Invoke-SmokeRcon -Command "fill $x0 205 $($z0 + 1) $($x0 + 15) 205 $($z0 + 10) minecraft:air" -Pattern 'Successfully filled' | Out-Null
     # The second item of each throws as it drops: the first one is on the ground and no longer on the
     # entity, which stays with the other two.
     $offset = Get-SmokeLogOffset
@@ -380,23 +395,32 @@ function Invoke-SmokeCarrierRemovals {
         Invoke-SmokeRcon -Command "summon minecraft:tnt_minecart $($x0 + 2).5 200 $($z0 + 3).5" -Pattern 'Summoned' | Out-Null
         Invoke-SmokeRcon -Command "summon minecraft:boat $($x0 + 12).5 200 $($z0 + 3).5" -Pattern 'Summoned' | Out-Null
         Invoke-SmokeRcon -Command "summon minecraft:vindicator $($x0 + 12).5 200 $($z0 + 12).5 {NoAI:1b,HandItems:[$sword,{}],HandDropChances:[2.0f,0.0f]}" -Pattern 'Summoned' | Out-Null
+        Invoke-SmokeRcon -Command "summon minecraft:enderman $($x0 + 2).5 200 $($z0 + 8).5 {$enderman}" -Pattern 'Summoned' | Out-Null
+        Invoke-SmokeRcon -Command "summon minecraft:falling_block $($x0 + 7).5 200 $($z0 + 3).5 {$falling}" -Pattern 'Summoned' | Out-Null
         $diamonds = "Items:[$(Get-SmokeItemNbt $versionSettings 'minecraft:diamond' -Count 5 -Slot 0)]"
         Invoke-SmokeRcon -Command "summon minecraft:chest_boat $($x0 + 7).5 200 $($z0 + 12).5 {$diamonds}" -Pattern 'Summoned' | Out-Null
         Invoke-SmokeRcon -Command "summon minecraft:chest_minecart $($x0 + 2).5 200 $($z0 + 12).5 {$($diamonds.Replace('diamond', 'emerald'))}" -Pattern 'Summoned' | Out-Null
         $offset = Get-SmokeLogOffset
         Write-SmokeConfig (Get-SmokeCarrierRules -Remove $true)
         Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 1 rule\b' | Out-Null
-        foreach ($type in 'item_frame', 'armor_stand', 'tnt_minecart', 'boat', 'vindicator', 'chest_boat', 'chest_minecart') {
-            Wait-SmokeLog -Offset $offset -Pattern "removed minecraft:$type at minecraft:overworld " | Out-Null
+        # With the position: the limit of 0 also removes the falling blocks of the world generation.
+        $removed = @{
+            item_frame = @(13, 8); armor_stand = @(7, 7); tnt_minecart = @(2, 3); boat = @(12, 3); vindicator = @(12, 12)
+            enderman = @(2, 8); falling_block = @(7, 3); chest_boat = @(7, 12); chest_minecart = @(2, 12)
         }
+        foreach ($type in $removed.Keys) {
+            $at = "$($x0 + $removed[$type][0]) 200 $($z0 + $removed[$type][1])"
+            Wait-SmokeLog -Offset $offset -Pattern "removed minecraft:$type at minecraft:overworld $at\b" | Out-Null
+        }
+        Wait-SmokeCount -X $x0 -Z $z0 -Rule 'carriers' -Count 0
         $items = Get-SmokeGroundItems -From "$x0 199 $z0" -To "$($x0 + 15) 203 $($z0 + 15)"
         if ($items -ne 'items minecraft:diamond=5 minecraft:emerald=5') { throw "With doEntityDrops off, the removed entities dropped '$items', expected only what the chest vehicles held." }
         Invoke-SmokeRcon -Command 'cqtest mapmarkers' -Pattern '^mapmarkers 0\b' | Out-Null
     } finally {
         Invoke-SmokeRcon -Command 'gamerule doEntityDrops true' -Pattern 'doEntityDrops' | Out-Null
     }
-    Write-Host '  a chest boat, a TNT minecart, an item frame, an armor stand, a villager and a donkey were removed with what they carried on the ground, once each; a fixed frame dropped nothing, a frame with a drop chance of 0 kept its item off the ground, and the maps of a fixed frame and of a plain one lost their markers'
-    Write-Host '  eight kinds of entities stayed when their second item, or their only one, threw as it dropped: each item was once on the ground or still on the entity; with doEntityDrops off, a chest boat and a chest minecart dropped their contents alone, and an item frame, an armor stand, a TNT minecart, a boat and a vindicator nothing'
+    Write-Host '  a chest boat, a TNT minecart, an item frame, an armor stand, a villager, a donkey, an enderman and a falling block were removed with what they carried on the ground, once each; two falling blocks the game would not drop dropped nothing; a fixed frame dropped nothing, a frame with a drop chance of 0 kept its item off the ground, and the maps of a fixed frame and of a plain one lost their markers'
+    Write-Host '  eight kinds of entities stayed when their second item, or their only one, threw as it dropped: each item was once on the ground or still on the entity; with doEntityDrops off, a chest boat and a chest minecart dropped their contents alone, and an item frame, an armor stand, a TNT minecart, a boat, a vindicator, an enderman and a falling block nothing'
 }
 
 function Invoke-SmokeLoadRemoval {

@@ -409,10 +409,13 @@ function Invoke-SmokeLimits {
         # The world has a random seed: no monster may kill an idle client, nor a wild animal spawn in a
         # chunk whose count is checked. The scenarios that need the game rule turn it on for their time.
         Invoke-SmokeRcon -Command 'gamerule doMobSpawning false' -Pattern 'doMobSpawning' | Out-Null
+        # Rain hurts an enderman, which then teleports away.
+        Invoke-SmokeRcon -Command 'gamerule doWeatherCycle false' -Pattern 'doWeatherCycle' | Out-Null
         $starter = Invoke-SmokeStarterRules
         Invoke-SmokeReloadedRules -Starter $starter
         Invoke-SmokeDenials
         Invoke-SmokeDenialSources
+        Invoke-SmokeReloadCooldown
         Invoke-SmokeVillage
         Invoke-SmokeRemovals
         Invoke-SmokeCarrierRemovals

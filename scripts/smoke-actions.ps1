@@ -21,7 +21,8 @@
 # their number. In the same chunk: an armor stand placed by PlainBot and a boat from a dispenser are
 # let through over a limit of 0, a spawner spawns no cow (the pig riding each cow it makes is added
 # on its own), a trial spawner (from 1.21) spawns its breeze over a limit of 0, a wandering trader comes with
-# its llamas leashed over limits of 0, and breeding gives no baby; a village generated for the test keeps its villagers with
+# its llamas leashed over limits of 0, and breeding gives no baby. Over a reload, the cooldowns of the
+# staff line and of the refusal line go on. A village generated for the test keeps its villagers with
 # a limit of 0. The removal scenarios are in smoke-removals.ps1.
 # Works on Windows PowerShell 5.1 and on PowerShell 7.
 
@@ -395,6 +396,66 @@ function Invoke-SmokeDenialSources {
     Invoke-SmokeRcon -Command 'kill @e[tag=cq_breed]' -Pattern 'Killed' | Out-Null
     Invoke-SmokeRcon -Command "kill @e[type=!minecraft:player,type=!minecraft:cow,x=$x0,y=190,z=$z0,dx=16,dy=40,dz=16]" | Out-Null
     Write-Host '  breeding at the limit gave no baby'
+}
+
+function Get-SmokeCooldownRules {
+    param([int]$Seconds, [string]$Target = 'minecraft:lodestone')
+    return @"
+{
+  "alerts": {"cooldownSeconds": $Seconds, "maxLinesPerMinute": 1000},
+  "incidents": {"closeAfterSeconds": 1},
+  "recount": {"seconds": 2, "chunksPerTick": 256},
+  "actions": {"denyBlocks": {"enabled": true}},
+  "rules": [
+    {"name": "$($Target -replace '^.*:')s", "kind": "blocks", "targets": ["$Target"], "limit": 0}
+  ]
+}
+"@
+}
+
+function Invoke-SmokeReloadCooldown {
+    # In the chunk of Invoke-SmokeDenials, with PlainBot at 4200 4008. A reload without the lodestones rule
+    # closes its incident and one with it opens another: neither the staff line nor the refusal line
+    # comes a second time during the cooldown. World generation places no lodestone.
+    $refused = 'Refused 1 lodestones in minecraft:overworld, chunk 262 250'
+    $staffLine = '\[Chunk Limits\] #\d+ lodestones 1/0 at minecraft:overworld 4203 200 4004'
+    $opened = "$staffLine, chunk 262 250"
+    $reloaded = '^\[Chunk Limits\] Config reloaded: 1 rule\b'
+    $offset = Get-SmokeLogOffset
+    Invoke-SmokeRcon -Command 'setblock 4203 200 4004 minecraft:lodestone' -Pattern 'Changed the block' | Out-Null
+    Invoke-SmokeRcon -Command 'item replace entity PlainBot weapon.mainhand with minecraft:lodestone' -Pattern 'Replaced a slot' | Out-Null
+    foreach ($round in 1, 2) {
+        $roundOffset = Get-SmokeLogOffset
+        $plainOffset = (Get-JoinBotLog $serverDir 'PlainBot').Length
+        Write-SmokeConfig (Get-SmokeCooldownRules -Seconds 300)
+        Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern $reloaded | Out-Null
+        Wait-SmokeLog -Offset $roundOffset -Pattern $opened | Out-Null
+        # A player gets one action bar message in two seconds.
+        Start-Sleep -Seconds 3
+        Send-SmokeBotUse -Name 'PlainBot' -X 4200 -Y 199 -Z 4010
+        $deadline = (Get-Date).AddSeconds(15)
+        while ((Get-JoinBotLog $serverDir 'PlainBot').Substring($plainOffset) -notmatch 'actionbar: block\.minecraft\.lodestone limit reached in this chunk \(0\)') {
+            if ((Get-Date) -gt $deadline) { throw "The lodestone of round $round was not refused in 15 s." }
+            Start-Sleep -Milliseconds 250
+        }
+        if ($round -eq 1) {
+            Wait-JoinBotLog -Name 'StaffBot' -Pattern "chat: $staffLine"
+            Wait-SmokeLog -Offset $offset -Pattern $refused | Out-Null
+            Write-SmokeConfig (Get-SmokeCooldownRules -Seconds 300 -Target 'minecraft:lectern')
+            Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '1 incident closed by the new config' | Out-Null
+        }
+    }
+    $lines = [regex]::Matches((Get-JoinBotLog $serverDir 'StaffBot'), "chat: $staffLine").Count
+    if ($lines -ne 1) { throw "StaffBot got $lines lines for the lodestones over a reload, expected 1 during the cooldown." }
+    $lines = [regex]::Matches((Get-ServerLogText $serverDir).Substring($offset), $refused).Count
+    if ($lines -ne 1) { throw "The log has $lines refusal lines for the lodestones over a reload, expected 1 during the cooldown." }
+    # Without a cooldown, the refusal that was held back is written.
+    $offset = Get-SmokeLogOffset
+    Write-SmokeConfig (Get-SmokeCooldownRules -Seconds 0)
+    Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern $reloaded | Out-Null
+    Wait-SmokeLog -Offset $offset -Pattern $refused | Out-Null
+    Invoke-SmokeRcon -Command 'setblock 4203 200 4004 minecraft:air' -Pattern 'Changed the block' | Out-Null
+    Write-Host '  over a reload, a second incident and a second refusal in a chunk gave no new staff line and no new refusal line during the cooldown'
 }
 
 function Invoke-SmokeVillage {
