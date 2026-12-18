@@ -8,6 +8,10 @@ All notable changes to Chunk Limits are listed here. The format follows [Keep a 
 
 - Forge for Minecraft 1.20.1, with the same rules, commands, alerts, markers and actions as NeoForge 1.21.1.
 
+### Changed
+
+- The items in the inventory of a removed horse, donkey, mule or llama drop even with Curse of Vanishing, instead of being lost.
+
 ### Fixed
 
 - A config file that is a link to a missing file is reported as an error, instead of having the defaults written over it.
