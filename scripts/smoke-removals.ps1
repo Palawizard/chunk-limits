@@ -34,6 +34,8 @@ function Get-SmokeRemovalRules {
     $on = if ($Remove) { 'true' } else { 'false' }
     # With the removals on, neither the cooldown nor the cap may hold back their staff lines.
     $alerts = if ($Remove) { '"cooldownSeconds": 300, "maxLinesPerMinute": 1' } else { '"cooldownSeconds": 0, "maxLinesPerMinute": 1000' }
+    # A pass shares its entity cap over the whole server, and the minecarts rule also removes the chest
+    # minecarts of the mineshafts: with many of them, the default of 50 runs out before the last cow.
     return @"
 {
   "alerts": {$alerts},
@@ -41,7 +43,7 @@ function Get-SmokeRemovalRules {
   "recount": {"seconds": $Recount},
   "actions": {
     "maxPerMinute": 1000,
-    "removeEntities": {"enabled": $on, "seconds": $Seconds},
+    "removeEntities": {"enabled": $on, "seconds": $Seconds, "maxPerPass": 1000},
     "removeBlocks": {"enabled": $on, "maxPerPass": 50}
   },
   "rules": [
@@ -233,7 +235,7 @@ function Get-SmokeCarrierRules {
     return @"
 {
   "alerts": {"cooldownSeconds": 0, "maxLinesPerMinute": 1000},
-  "actions": {"maxPerMinute": 1000, "removeEntities": {"enabled": $on, "seconds": 2}},
+  "actions": {"maxPerMinute": 1000, "removeEntities": {"enabled": $on, "seconds": 2, "maxPerPass": 1000}},
   "rules": [
     {"name": "carriers", "kind": "entities", "targets": [$targets], "limit": 0}
   ]

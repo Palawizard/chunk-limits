@@ -461,7 +461,8 @@ function Invoke-SmokeReloadCooldown {
 function Invoke-SmokeVillage {
     # A village the world has not generated yet, so looked for far from the spawn and from the two
     # clients: world generation adds its villagers as new mobs, and none of them is refused with a
-    # limit of 0.
+    # limit of 0. One village in fifty is abandoned and only has zombie villagers, which the rule
+    # counts too. It has few of them, only in its houses, so the area reaches 80 blocks from the centre.
     Write-SmokeConfig $sourceRules
     Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern "^\[Chunk Limits\] Config reloaded: $sourceRuleCount rules" | Out-Null
     $found = Invoke-SmokeRcon -Command 'execute positioned -5000 64 -5000 run locate structure #minecraft:village' -Pattern 'nearest|Could not find'
@@ -469,14 +470,18 @@ function Invoke-SmokeVillage {
     if (-not $at.Success) { throw "No village found: $found" }
     $vx = [int]$at.Groups[1].Value
     $vz = [int]$at.Groups[2].Value
-    $area = "$($vx - 40) $($vz - 40) $($vx + 40) $($vz + 40)"
+    $area = "$($vx - 80) $($vz - 80) $($vx + 80) $($vz + 80)"
     $offset = Get-SmokeLogOffset
     Invoke-SmokeRcon -Command "forceload add $area" -Pattern '^Marked .+ chunks' | Out-Null
     try {
-        $selector = "@e[type=minecraft:villager,x=$($vx - 40),y=-64,z=$($vz - 40),dx=80,dy=400,dz=80]"
+        $box = "x=$($vx - 80),y=-64,z=$($vz - 80),dx=160,dy=400,dz=160"
         $deadline = (Get-Date).AddSeconds(90)
-        while ((Invoke-SmokeRcon -Command "execute if entity $selector" -Pattern '^Test (passed|failed)') -notmatch '^Test passed') {
-            if ((Get-Date) -gt $deadline) { throw "The village at $vx $vz has no villager 90 s after forceload add." }
+        while ($true) {
+            $answers = foreach ($type in 'villager', 'zombie_villager') {
+                Invoke-SmokeRcon -Command "execute if entity @e[type=minecraft:$type,$box]" -Pattern '^Test (passed|failed)'
+            }
+            if ($answers -match '^Test passed') { break }
+            if ((Get-Date) -gt $deadline) { throw "The village at $vx $vz has no villager or zombie villager 90 s after forceload add." }
             Start-Sleep -Seconds 1
         }
         Wait-SmokeLog -Offset $offset -Pattern '\[Chunk Limits\] #\d+ villagers \d+/0 at minecraft:overworld' -Seconds 30 | Out-Null
