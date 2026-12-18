@@ -117,7 +117,7 @@ final class EntityDrops {
 
     /**
      * What the mob carries outside its loot table: the inventory of villagers, piglins, allays and
-     * horses, then the saddle or the chest the game drops, then the equipment it picked up or was given.
+     * horses, then the equipment it picked up or was given, then the saddle or the chest the game drops.
      */
     private static void dropCarried(LivingEntity living) {
         if (living instanceof InventoryCarrier carrier) {
@@ -126,10 +126,11 @@ final class EntityDrops {
         if (living instanceof AbstractHorse horse) {
             dropInventory(living, ((AbstractHorseAccessor) horse).chunklimits$inventory());
         }
-        ((LivingEntityInvoker) living).chunklimits$dropEquipment();
         if (living instanceof Mob mob) {
             dropPreservedEquipment(mob);
         }
+        // Last: a pig or a strider whose saddle the game drops keeps it on.
+        ((LivingEntityInvoker) living).chunklimits$dropEquipment();
     }
 
     /** The equipment whose drop is guaranteed: a drop chance over 1. */
