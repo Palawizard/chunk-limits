@@ -51,7 +51,7 @@ class ActionMessagesTest {
         assertEquals(
                 "[Chunk Limits] #1 hoppers: broke minecraft:hopper at minecraft:overworld 1 2 3, over the limit"
                         + " of 32, but an error was thrown, so part of what it held may be lost",
-                ActionMessages.removedWithErrorLog(hoppers(), true, "minecraft:hopper", new Position(1, 2, 3)));
+                ActionMessages.errorLog(hoppers(), true, "minecraft:hopper", new Position(1, 2, 3), true));
     }
 
     @Test
@@ -63,6 +63,18 @@ class ActionMessagesTest {
         assertEquals(
                 "[Chunk Limits] #1 hoppers: could not remove minecraft:cow at minecraft:overworld 1 2 3",
                 ActionMessages.failedLog(incident, false, "minecraft:cow", new Position(1, 2, 3)));
+    }
+
+    @Test
+    void logsARemovalThatThrewAndLeftItsTarget() {
+        Incident incident = hoppers();
+        assertEquals(
+                "[Chunk Limits] #1 hoppers: could not remove minecraft:donkey at minecraft:overworld 1 2 3:"
+                        + " an error was thrown, and part of what it held may be on the ground",
+                ActionMessages.errorLog(incident, false, "minecraft:donkey", new Position(1, 2, 3), false));
+        assertEquals(
+                "[Chunk Limits] #1 hoppers: could not break minecraft:hopper at minecraft:overworld 1 2 3",
+                ActionMessages.errorLog(incident, true, "minecraft:hopper", new Position(1, 2, 3), false));
     }
 
     @Test

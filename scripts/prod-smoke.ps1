@@ -20,12 +20,15 @@ param(
 
 . (Join-Path $PSScriptRoot 'common.ps1')
 . (Join-Path $PSScriptRoot 'smoke-helpers.ps1')
-. (Join-Path $PSScriptRoot 'smoke-scenarios.ps1')
 
 $band = (Get-VersionMatrix).bands | Where-Object { $_.id -eq $BandId } | Select-Object -First 1
 if (-not $band) { throw "Unknown band '$BandId'." }
 $loaderConfig = $band.loaders.$Loader
 if (-not $loaderConfig) { throw "Loader '$Loader' is not defined for band '$BandId'." }
+$versionSettings = Get-MinecraftVersionSettings $band.compileTarget
+
+# After the band: the rules of some scenarios depend on its Minecraft version.
+. (Join-Path $PSScriptRoot 'smoke-scenarios.ps1')
 
 $modProps = Get-ModProperties
 $bandProps = Get-BandProperties $loaderConfig

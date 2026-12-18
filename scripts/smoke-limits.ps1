@@ -6,7 +6,7 @@
 #   - 49 hoppers open a starter-rule incident: StaffBot gets the alert line with its copy,
 #     teleport and show clicks, PlainBot gets nothing and is refused /chunklimits tp, and StaffBot is refused reload
 #     (operators have level 2 on the smoke server, reload needs 3);
-#   - as StaffBot: tp to the incident, here, alerts off (a new incident sends nothing) and on, top
+#   - as StaffBot: tp to the incident, the same tp while asleep in a bed, here, alerts off (a new incident sends nothing) and on, top
 #     with its buttons (the vanilla teleport on the surface); over RCON: status, list, top with three chunks in order;
 #   - reload to the smoke rules (hoppers 4, cows 2, two entity rules with a high limit, short timers): the 3 cows counted before it
 #     are counted again at once, open an incident on one of them and close it when one is killed
@@ -14,7 +14,7 @@
 #     the recount opens an incident on the first hopper of a chunk at 30, and the starter
 #     incident closes once its hoppers are broken; in the far area: hoppers
 #     filled, kept over an unload and a load with one alert, broken while the game is frozen
-#     (no close) and closed once it runs again; cows summoned,
+#     (no close; from 1.20.3, which has /tick freeze) and closed once it runs again; cows summoned,
 #     moved across a chunk border and killed; a named cow not counted, and a cow named after it
 #     was counted left out by the next recount; three cows on a lead (no incident), a tamed
 #     wolf, an item, an orb and an arrow not counted, the cows counted once their lead breaks; a
@@ -101,6 +101,16 @@ function Get-SmokeCount {
     return [int]$found.Groups[1].Value
 }
 
+function Clear-SmokeWildEntities {
+    # The entities of the world generation, at any height, in the chunk and up to three chunks around it.
+    param([int]$X, [int]$Z, [string[]]$Types = @('minecraft:cow'))
+    foreach ($type in $Types) {
+        Invoke-SmokeRcon -Command "kill @e[type=$type,x=$($X - 48),y=-64,z=$($Z - 48),dx=112,dy=400,dz=112]" -Pattern 'Killed|No entity was found' | Out-Null
+    }
+    # A killed mob counts until its 20-tick death animation ends.
+    Start-Sleep -Seconds 2
+}
+
 function Wait-SmokeCount {
     param([int]$X, [int]$Z, [string]$Rule, [int]$Count, [int]$Seconds = 15)
     $deadline = (Get-Date).AddSeconds($Seconds)
@@ -114,6 +124,47 @@ function Assert-SmokeAlertCount {
     param([string]$Name, [int]$Id, [int]$Count)
     $found = ([regex]::Matches((Get-JoinBotLog $serverDir $Name), "chat: \[Chunk Limits\] #$Id ")).Count
     if ($found -ne $Count) { throw "$Name got $found alert line(s) for incident #$Id, expected $Count." }
+}
+
+function Wait-SmokeSleep {
+    # A player has SleepingX in its data only while it lies in a bed. $Retry runs before each look.
+    param([bool]$Asleep, [string]$What, [scriptblock]$Retry = {})
+    $deadline = (Get-Date).AddSeconds(15)
+    while ($true) {
+        & $Retry
+        Start-Sleep -Milliseconds 500
+        if (((Invoke-SmokeRcon -Command 'data get entity StaffBot SleepingX') -match 'has the following entity data') -eq $Asleep) { return }
+        if ((Get-Date) -gt $deadline) { throw "$What after 15 s." }
+    }
+}
+
+function Invoke-SmokeSleepingTeleport {
+    # StaffBot lies down in a bed on a platform 9 blocks above the incident and teleports there: it
+    # must wake up first, or the game would put it back beside the bed, and land facing the way it did
+    # before. Waking up turns a player to the bed, here 90 degrees.
+    param([int]$Id, [int]$X, [int]$Y, [int]$Z)
+    $bedX = $X + 1
+    $bedY = $Y + 9
+    Invoke-SmokeRcon -Command 'time set midnight' -Pattern 'Set the time' | Out-Null
+    Invoke-SmokeRcon -Command "fill $($X - 1) $($bedY - 1) $($Z - 1) $($X + 2) $($bedY - 1) $($Z + 2) minecraft:stone" -Pattern 'Successfully filled' | Out-Null
+    Invoke-SmokeRcon -Command "setblock $bedX $bedY $Z minecraft:red_bed[part=foot,facing=south]" -Pattern 'Changed the block' | Out-Null
+    Invoke-SmokeRcon -Command "setblock $bedX $bedY $($Z + 1) minecraft:red_bed[part=head,facing=south]" -Pattern 'Changed the block' | Out-Null
+    $beside = [string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0:0.0} {1:0.0} {2:0.0}', $X + 0.5, $bedY, $Z + 0.5)
+    Move-SmokeBot -Name 'StaffBot' -Position $beside -Yaw 45
+    # The bed refuses until the server's next tick makes it night.
+    Wait-SmokeSleep -Asleep $true -What 'StaffBot did not lie down in the bed' -Retry {
+        Invoke-SmokeRcon -Command "tellraw StaffBot `"joinbot:use-item-on $bedX $bedY $Z`"" -Pattern '^$' | Out-Null
+    }
+    Send-SmokeBotRun -Name 'StaffBot' -Command "chunklimits tp $Id"
+    Wait-SmokeSleep -Asleep $false -What 'StaffBot still slept after tp'
+    $at = [string]::Format([Globalization.CultureInfo]::InvariantCulture, '[{0:0.0}d, {1:0.0}d, {2:0.0}d]', $X + 0.5, $Y, $Z + 0.5)
+    Invoke-SmokeRcon -Command 'data get entity StaffBot Pos' -Pattern ([regex]::Escape($at)) | Out-Null
+    Invoke-SmokeRcon -Command 'data get entity StaffBot Rotation' -Pattern ([regex]::Escape('[45.0f, 0.0f]')) | Out-Null
+    Start-Sleep -Seconds 1
+    Invoke-SmokeRcon -Command 'data get entity StaffBot Pos' -Pattern ([regex]::Escape($at)) | Out-Null
+    Invoke-SmokeRcon -Command "fill $($X - 1) $($bedY - 1) $($Z - 1) $($X + 2) $bedY $($Z + 2) minecraft:air" -Pattern 'Successfully filled' | Out-Null
+    Invoke-SmokeRcon -Command 'time set day' -Pattern 'Set the time' | Out-Null
+    Write-Host '  a staff member asleep in a bed was woken up by tp, and stayed at the incident facing the same way'
 }
 
 function Invoke-SmokeStarterRules {
@@ -147,6 +198,7 @@ function Invoke-SmokeStarterRules {
     Wait-JoinBotLog -Name 'StaffBot' -Pattern "chat: Teleported to incident #$id at minecraft:overworld $ix 230 $iz"
     $at = [string]::Format([Globalization.CultureInfo]::InvariantCulture, 'at {0:0.0} 231.0 {1:0.0}', $ix + 0.5, $iz + 0.5)
     Wait-JoinBotLog -Name 'StaffBot' -Pattern ([regex]::Escape($at))
+    Invoke-SmokeSleepingTeleport -Id $id -X $ix -Y 231 -Z $iz
     Send-SmokeBotRun -Name 'StaffBot' -Command 'chunklimits here'
     Wait-JoinBotLog -Name 'StaffBot' -Pattern "chat: \[Chunk Limits\] Chunk $($x0 / 16) $($z0 / 16) in minecraft:overworld"
     Wait-JoinBotLog -Name 'StaffBot' -Pattern 'chat: hoppers 49/48'
@@ -209,7 +261,12 @@ function Invoke-SmokeReloadedRules {
     Invoke-SmokeRcon -Command 'kill @e[tag=cq_kept,limit=1]' -Pattern 'Killed' | Out-Null
     Wait-SmokeCount -X 4020 -Z 4020 -Rule 'cows' -Count 2
     Wait-SmokeLog -Offset $offset -Pattern "\[Chunk Limits\] #$keptCows cows closed at 2/2 in minecraft:overworld chunk 251 251" | Out-Null
-    Invoke-SmokeRcon -Command 'chunklimits list' -Pattern "#$starterId hoppers 49/4 " | Out-Null
+    # The wild cows of other chunks open incidents too, which can push this one to a later page.
+    $page = 0
+    do {
+        $page++
+        $answer = Invoke-SmokeRcon -Command "chunklimits list $page" -Pattern '^\[Chunk Limits\] Incidents, page '
+    } until ($answer -match "#$starterId hoppers 49/4 ")
     Wait-SmokeLog -Offset $offset -Pattern "hoppers 30/4 at minecraft:overworld $($Starter.ThirtyX) 230 $($Starter.ThirtyZ)," | Out-Null
     Assert-SmokeNoDrift -Offset $debugOffset
     Invoke-SmokeRcon -Command "fill $($Starter.X) 230 $($Starter.Z) $($Starter.X + 6) 230 $($Starter.Z + 6) minecraft:air" -Pattern 'Successfully filled 49' | Out-Null
@@ -220,13 +277,13 @@ function Invoke-SmokeReloadedRules {
     Invoke-SmokeRcon -Command 'fill 4040 200 4040 4044 200 4040 minecraft:hopper' -Pattern 'Successfully filled 5' | Out-Null
     $id = [int](Wait-SmokeLog -Offset $offset -Pattern '\[Chunk Limits\] #(\d+) hoppers 5/4 at minecraft:overworld \d+ 200 4040, chunk 252 252').Groups[1].Value
     Wait-JoinBotLog -Name 'StaffBot' -Pattern "chat: \[Chunk Limits\] #$id hoppers 5/4"
-    Invoke-SmokeRcon -Command "forceload remove $area" -Pattern '^Unmarked \d+ chunks' | Out-Null
+    Invoke-SmokeRcon -Command "forceload remove $area" -Pattern '^Unmarked .+ chunks' | Out-Null
     $deadline = (Get-Date).AddSeconds(30)
     while ((Invoke-SmokeRcon -Command 'execute if loaded 4040 200 4040' -Pattern '^Test (passed|failed)') -match '^Test passed') {
         if ((Get-Date) -gt $deadline) { throw 'The far area is still loaded 30 s after forceload remove.' }
         Start-Sleep -Milliseconds 500
     }
-    Invoke-SmokeRcon -Command "forceload add $area" -Pattern '^Marked \d+ chunks' | Out-Null
+    Invoke-SmokeRcon -Command "forceload add $area" -Pattern '^Marked .+ chunks' | Out-Null
     Wait-SmokeLoaded @('4040 200 4040')
     Wait-SmokeCount -X 4040 -Z 4040 -Rule 'hoppers' -Count 5
     Start-Sleep -Seconds 3
@@ -234,17 +291,23 @@ function Invoke-SmokeReloadedRules {
     if ($reopened -ne 1) { throw "The hopper chunk opened $reopened incidents over an unload and a load, expected 1." }
     Assert-SmokeAlertCount -Name 'StaffBot' -Id $id -Count 1
     $closedLine = "\[Chunk Limits\] #$id hoppers closed at 0/4 in minecraft:overworld chunk 252 252"
-    Invoke-SmokeRcon -Command 'tick freeze' -Pattern '^The game is frozen' | Out-Null
-    try {
+    $breakHoppers = {
         Invoke-SmokeRcon -Command 'fill 4040 200 4040 4044 200 4040 minecraft:air' -Pattern 'Successfully filled 5' | Out-Null
         Wait-SmokeCount -X 4040 -Z 4040 -Rule 'hoppers' -Count 0
-        Start-Sleep -Seconds 3
-        if ((Get-ServerLogText $serverDir).Substring($offset) -match $closedLine) { throw 'The incident closed while the game was frozen.' }
-    } finally {
-        Invoke-SmokeRcon -Command 'tick unfreeze' -Pattern '^The game is running normally' | Out-Null
     }
+    if ($versionSettings.TickFreeze) {
+        Invoke-SmokeRcon -Command 'tick freeze' -Pattern '^The game is frozen' | Out-Null
+        try {
+            & $breakHoppers
+            Start-Sleep -Seconds 3
+            if ((Get-ServerLogText $serverDir).Substring($offset) -match $closedLine) { throw 'The incident closed while the game was frozen.' }
+        } finally {
+            Invoke-SmokeRcon -Command 'tick unfreeze' -Pattern '^The game is running normally' | Out-Null
+        }
+        Write-Host '  an incident whose hoppers were broken did not close while the game was frozen'
+    } else { & $breakHoppers }
     Wait-SmokeLog -Offset $offset -Pattern $closedLine | Out-Null
-    Write-Host '  hoppers opened one incident, kept it over an unload and a load, and closed it once broken, not while the game was frozen'
+    Write-Host '  hoppers opened one incident, kept it over an unload and a load, and closed it once broken'
 
     # NoAI cows neither move nor fall, but take damage inside blocks.
     Invoke-SmokeRcon -Command 'fill 4048 200 4032 4095 205 4047 minecraft:air' -Pattern 'Successfully filled|No blocks were filled' | Out-Null
@@ -273,12 +336,14 @@ function Invoke-SmokeReloadedRules {
     Invoke-SmokeRcon -Command 'fill 4080 200 4064 4095 205 4079 minecraft:air' -Pattern 'Successfully filled|No blocks were filled' | Out-Null
     Invoke-SmokeRcon -Command 'setblock 4088 201 4072 minecraft:oak_fence' -Pattern 'Changed the block' | Out-Null
     $offset = Get-SmokeLogOffset
+    $lead = if ($versionSettings.ItemComponents) { 'leash:[I;4088,201,4072]' } else { 'Leash:{X:4088,Y:201,Z:4072}' }
+    Clear-SmokeWildEntities -X 4080 -Z 4064 -Types 'minecraft:wolf'
     foreach ($dz in 0, 2, 4) {
-        Invoke-SmokeRcon -Command "summon minecraft:cow 4086.5 201 $(4070 + $dz).5 {NoAI:1b,leash:[I;4088,201,4072]}" -Pattern 'Summoned' | Out-Null
+        Invoke-SmokeRcon -Command "summon minecraft:cow 4086.5 201 $(4070 + $dz).5 {NoAI:1b,$lead}" -Pattern 'Summoned' | Out-Null
     }
     Invoke-SmokeRcon -Command 'summon minecraft:wolf 4090.5 201 4066.5 {NoAI:1b,Owner:[I;1,2,3,4]}' -Pattern 'Summoned' | Out-Null
     Invoke-SmokeRcon -Command 'summon minecraft:wolf 4092.5 201 4066.5 {NoAI:1b}' -Pattern 'Summoned' | Out-Null
-    Invoke-SmokeRcon -Command 'summon minecraft:item 4084.5 201 4068.5 {Item:{id:"minecraft:stone",count:1},PickupDelay:32767}' -Pattern 'Summoned' | Out-Null
+    Invoke-SmokeRcon -Command "summon minecraft:item 4084.5 201 4068.5 {Item:$(Get-SmokeItemNbt $versionSettings 'minecraft:stone'),PickupDelay:32767}" -Pattern 'Summoned' | Out-Null
     Invoke-SmokeRcon -Command 'summon minecraft:experience_orb 4084.5 201 4070.5 {Value:1}' -Pattern 'Summoned' | Out-Null
     Invoke-SmokeRcon -Command 'summon minecraft:arrow 4084.5 203 4074.5 {NoGravity:1b}' -Pattern 'Summoned' | Out-Null
     Start-Sleep -Seconds 3
@@ -331,23 +396,29 @@ function Invoke-SmokeReloadedRules {
 
 function Invoke-SmokeLimits {
     param([string]$JavaExe)
-    $settings = Get-MinecraftVersionSettings $band.compileTarget
     $bots = @()
     try {
         foreach ($name in 'StaffBot', 'PlainBot') {
             $offset = Get-SmokeLogOffset
             $bots += Start-JoinBotProcess -JavaExe $JavaExe -ClassDir 'join-bot' -WorkDir $serverDir -Port $ServerPort `
-                -Protocol $settings.Protocol -Name $name -StaySeconds 360 -ViewDistance 4
+                -Protocol $versionSettings.Protocol -Name $name -StaySeconds 360 -ViewDistance 4
             Wait-SmokeLog -Offset $offset -Pattern "$name\[[^\]]*\] logged in" -Seconds 120 | Out-Null
         }
         Invoke-SmokeRcon -Command 'op StaffBot' -Pattern 'Made StaffBot a server operator|Nothing changed' | Out-Null
         Invoke-SmokeRcon -Command 'deop PlainBot' -Pattern 'Made PlainBot no longer a server operator|Nothing changed' | Out-Null
+        # The world has a random seed: no monster may kill an idle client, nor a wild animal spawn in a
+        # chunk whose count is checked. The scenarios that need the game rule turn it on for their time.
+        Invoke-SmokeRcon -Command 'gamerule doMobSpawning false' -Pattern 'doMobSpawning' | Out-Null
+        # Rain hurts an enderman, which then teleports away.
+        Invoke-SmokeRcon -Command 'gamerule doWeatherCycle false' -Pattern 'doWeatherCycle' | Out-Null
         $starter = Invoke-SmokeStarterRules
         Invoke-SmokeReloadedRules -Starter $starter
         Invoke-SmokeDenials
         Invoke-SmokeDenialSources
+        Invoke-SmokeReloadCooldown
         Invoke-SmokeVillage
         Invoke-SmokeRemovals
+        Invoke-SmokeCarrierRemovals
         Invoke-SmokeLoadRemoval
         Invoke-SmokeMarkers
     } finally {
@@ -380,9 +451,10 @@ function Invoke-SmokeBrokenConfig {
 
         # A datapack that defines the missing tag; /reload enables a pack it finds.
         $pack = Join-Path $serverDir 'smokeworld/datapacks/chunklimits_smoke'
-        New-Item -ItemType Directory -Path (Join-Path $pack 'data/chunklimits_smoke/tags/block') -Force | Out-Null
-        [System.IO.File]::WriteAllText((Join-Path $pack 'pack.mcmeta'), '{"pack": {"pack_format": 48, "supported_formats": [48, 99], "description": "smoke tags"}}')
-        [System.IO.File]::WriteAllText((Join-Path $pack 'data/chunklimits_smoke/tags/block/farm.json'), '{"values": ["minecraft:hopper"]}')
+        $tags = Join-Path $pack "data/chunklimits_smoke/tags/$($versionSettings.BlockTagFolder)"
+        New-Item -ItemType Directory -Path $tags -Force | Out-Null
+        [System.IO.File]::WriteAllText((Join-Path $pack 'pack.mcmeta'), "{`"pack`": {`"pack_format`": $($versionSettings.DataPackFormat), `"description`": `"smoke tags`"}}")
+        [System.IO.File]::WriteAllText((Join-Path $tags 'farm.json'), '{"values": ["minecraft:hopper"]}')
         $offset = Get-SmokeLogOffset
         Invoke-SmokeRcon -Command 'reload' -Pattern 'Reloading' | Out-Null
         $left = '3 targets match nothing: hoppers minecraft:hoppers, hoppers minecraft:cow, cows #minecraft:cowz'

@@ -7,7 +7,8 @@ import java.util.Locale;
 /**
  * The world changes the smoke test checks on the client side, each turned into one log line:
  * entities added, given their data and removed, block updates, and inventory slot updates. Layouts
- * are those of the 1.21.1 packets ({@code ClientboundAddEntityPacket},
+ * are those of the 1.20.1 and 1.21.1 packets, which only differ in how an item is written
+ * ({@link JoinBotProfile#itemHasNbt}) ({@code ClientboundAddEntityPacket},
  * {@code ClientboundSetEntityDataPacket}, {@code ClientboundRemoveEntitiesPacket},
  * {@code ClientboundBlockUpdatePacket}, {@code ClientboundSectionBlocksUpdatePacket},
  * {@code ClientboundContainerSetSlotPacket}). Ids are the protocol ids of the registries (entity
@@ -73,42 +74,68 @@ final class JoinBotWorld {
         return lines;
     }
 
-    static String containerSetSlot(DataInputStream packet) throws IOException {
+    static String containerSetSlot(DataInputStream packet, JoinBotProfile profile) throws IOException {
         int container = packet.readByte();
         JoinBot.readVarInt(packet);
         int slot = packet.readShort();
-        int count = JoinBot.readVarInt(packet);
-        String item = count > 0 ? String.valueOf(JoinBot.readVarInt(packet)) : "none";
-        return "slot container " + container + " slot " + slot + " item " + item + " count " + count;
+        Item item = readItem(packet, profile);
+        String id = item.count() > 0 ? String.valueOf(item.id()) : "none";
+        return "slot container " + container + " slot " + slot + " item " + id + " count " + item.count();
     }
 
-    /**
-     * The non-empty slots as {@code slot:item*count}, read up to the first item with added data
-     * components, which have no length prefix to skip them; the items the smoke test gives have none.
-     */
-    static String containerSetContent(DataInputStream packet) throws IOException {
+    /** The non-empty slots as {@code slot:item*count}, up to the first item that cannot be skipped. */
+    static String containerSetContent(DataInputStream packet, JoinBotProfile profile) throws IOException {
         int container = packet.readUnsignedByte();
         int state = JoinBot.readVarInt(packet);
         int slots = JoinBot.readVarInt(packet);
         StringBuilder items = new StringBuilder();
         for (int slot = 0; slot < slots; slot++) {
-            int count = JoinBot.readVarInt(packet);
-            if (count <= 0) {
-                continue;
-            }
-            int item = JoinBot.readVarInt(packet);
-            int added = JoinBot.readVarInt(packet);
-            int removed = JoinBot.readVarInt(packet);
-            if (added > 0) {
+            Item item = readItem(packet, profile);
+            if (!item.read()) {
                 items.append(" unread from ").append(slot);
                 break;
             }
-            for (int i = 0; i < removed; i++) {
-                JoinBot.readVarInt(packet);
+            if (item.count() > 0) {
+                items.append(' ')
+                        .append(slot)
+                        .append(':')
+                        .append(item.id())
+                        .append('*')
+                        .append(item.count());
             }
-            items.append(' ').append(slot).append(':').append(item).append('*').append(count);
         }
         return "content container " + container + " state " + state + " slots " + slots + " items" + items;
+    }
+
+    /** An item stack; {@code read} is false when the packet cannot be read past it. */
+    private record Item(int id, int count, boolean read) {}
+
+    /**
+     * Before 1.20.5: a presence flag, the id, a byte count and NBT. From 1.20.5: the count, the id and
+     * the data components added and removed; the added ones have no length prefix to skip them, but
+     * the items the smoke test gives have none.
+     */
+    private static Item readItem(DataInputStream packet, JoinBotProfile profile) throws IOException {
+        if (profile.itemHasNbt()) {
+            if (!packet.readBoolean()) {
+                return new Item(0, 0, true);
+            }
+            int id = JoinBot.readVarInt(packet);
+            int count = packet.readByte();
+            JoinBotText.skipItemNbt(packet);
+            return new Item(id, count, true);
+        }
+        int count = JoinBot.readVarInt(packet);
+        if (count <= 0) {
+            return new Item(0, 0, true);
+        }
+        int id = JoinBot.readVarInt(packet);
+        int added = JoinBot.readVarInt(packet);
+        int removed = JoinBot.readVarInt(packet);
+        for (int i = 0; added == 0 && i < removed; i++) {
+            JoinBot.readVarInt(packet);
+        }
+        return new Item(id, count, added == 0);
     }
 
     private static String block(int x, int y, int z, int state) {

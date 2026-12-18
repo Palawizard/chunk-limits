@@ -3,9 +3,12 @@
 # the headless join client from testmod/join-bot. Works on Windows PowerShell 5.1 and on
 # PowerShell 7.
 
+# The scenarios read what differs between versions from here: how items are written in NBT, the
+# folders of block tags and functions and the format of a datapack, /tick freeze (1.20.3) and the
+# trial spawner with its breeze (1.21).
 $minecraftVersions = @{
-    '1.20.1' = @{ Java = 17; Protocol = 763 }
-    '1.21.1' = @{ Java = 21; Protocol = 767 }
+    '1.20.1' = @{ Java = 17; Protocol = 763; ItemComponents = $false; BlockTagFolder = 'blocks'; FunctionFolder = 'functions'; DataPackFormat = 15; TickFreeze = $false; TrialSpawner = $false }
+    '1.21.1' = @{ Java = 21; Protocol = 767; ItemComponents = $true; BlockTagFolder = 'block'; FunctionFolder = 'function'; DataPackFormat = 48; TickFreeze = $true; TrialSpawner = $true }
 }
 
 function Get-MinecraftVersionSettings {
@@ -14,6 +17,27 @@ function Get-MinecraftVersionSettings {
         throw "No smoke settings for Minecraft $Minecraft. Known versions: $($minecraftVersions.Keys -join ', ')."
     }
     return $minecraftVersions[$Minecraft]
+}
+
+function Get-SmokeItemNbt {
+    # An item stack as the NBT of this version's commands, in a slot, with a name and with a level 1
+    # enchantment when given.
+    param([hashtable]$Settings, [string]$Id, [int]$Count = 1, [int]$Slot = -1, [string]$Name, [string]$Enchantment)
+    $fields = @("id:`"$Id`"")
+    if ($Slot -ge 0) { $fields = @("Slot:${Slot}b") + $fields }
+    $extra = @()
+    if ($Settings.ItemComponents) {
+        $fields += "count:$Count"
+        if ($Name) { $extra += "`"minecraft:custom_name`":'`"$Name`"'" }
+        if ($Enchantment) { $extra += "`"minecraft:enchantments`":{levels:{`"$Enchantment`":1}}" }
+        if ($extra) { $fields += "components:{$($extra -join ',')}" }
+    } else {
+        $fields += "Count:${Count}b"
+        if ($Name) { $extra += "display:{Name:'`"$Name`"'}" }
+        if ($Enchantment) { $extra += "Enchantments:[{id:`"$Enchantment`",lvl:1s}]" }
+        if ($extra) { $fields += "tag:{$($extra -join ',')}" }
+    }
+    return "{$($fields -join ',')}"
 }
 
 function Read-GrowingText {
@@ -80,7 +104,9 @@ function Get-SmokeVerdict {
         $lines = $Log -split "`r?`n"
         $loadedLine = $lines | Where-Object { $_.Contains($ExpectedLine) } | Select-Object -First 1
         if (-not $loadedLine) { $problems.Add("the log has no '$ExpectedLine' line.") }
-        if (-not $StopSent) {
+        if (-not $StopSent -and $null -ne $ExitCode -and -not $Killed) {
+            $problems.Add("it stopped by itself with exit code $ExitCode before the stop command. Last RCON error: $LastRconError")
+        } elseif (-not $StopSent) {
             $problems.Add("it could not be stopped over RCON: $LastRconError")
         } elseif ($Killed) {
             $problems.Add('it did not exit within 60 s of the stop command and was killed.')
@@ -88,6 +114,12 @@ function Get-SmokeVerdict {
             $problems.Add("it exited with code $ExitCode after the stop command.")
         }
         if ($Log -notmatch 'All dimensions are saved') { $problems.Add('it did not finish saving the world on shutdown.') }
+        # The server saves the world and can exit with code 0 after a crash too.
+        $crash = $lines | Where-Object { $_ -match 'Encountered an unexpected exception|crash report has been saved to|unable to save this crash report' } | Select-Object -First 1
+        if ($crash) { $problems.Add("the server crashed: $($crash.Trim())") }
+        # A dead client breaks a later scenario with a message that says nothing of it.
+        $death = $lines | Where-Object { $_ -match '\]: (Smoke|Staff|Plain)Bot (was|died|drowned|burned|blew|fell|hit|went|walked|suffocated|starved|froze|withered|tried|discovered|experienced|left the confines|didn''t want)\b' } | Select-Object -First 1
+        if ($death) { $problems.Add("a join client died: $($death.Trim())") }
         # The mod's own logger, the loader warning about the mod's resources (pack.mcmeta), and
         # Mixin messages about the mod's mixin config or refmap.
         $modPattern = "/(WARN|ERROR)\].*(\[$ModId/|mod:$ModId|$ModId\.(mixins|refmap)\.json)"
@@ -97,6 +129,18 @@ function Get-SmokeVerdict {
         if ($modProblem) { $problems.Add("it logged a warning or an error about the mod: $($modProblem.Trim())") }
         if ($ExpectedModError -and -not @($lines | Where-Object { $_ -match $modPattern -and $_ -match $ExpectedModError })) {
             $problems.Add("the mod did not log the expected error '$ExpectedModError'.")
+        }
+        # A stack trace that goes through the mod, whatever logger wrote it: the mod's package, or a
+        # method its mixins added to a game class (handler$abc000$<modId>$name). The trace of an
+        # error this boot expects is left out.
+        $expectedTrace = $false
+        foreach ($line in $lines) {
+            if ($line -match '/(TRACE|DEBUG|INFO|WARN|ERROR|FATAL)\]') {
+                $expectedTrace = $ExpectedModError -and $line -match $ExpectedModError
+            } elseif (-not $expectedTrace -and $line -match "^\s+at .*[.`$]$ModId[.`$]") {
+                $problems.Add("it logged an exception thrown through the mod: $($line.Trim())")
+                break
+            }
         }
     }
     return @{ Problems = $problems.ToArray(); LoadedLine = $loadedLine }
@@ -188,9 +232,13 @@ function Install-JoinBotClasses {
     if ($OnWindows) { $javacName = 'javac.exe' }
     $javac = Join-Path (Split-Path -Parent $JavaExe) $javacName
     $sources = @(Get-ChildItem -LiteralPath (Join-Path $ProjectRoot 'testmod/join-bot') -Filter '*.java' -File | ForEach-Object { $_.FullName })
-    & $javac -d $Destination $sources
+    # The client reads JSON text components with the parser of the mod's core.
+    & $javac -sourcepath (Join-Path $ProjectRoot 'core/src/main/java') -d $Destination $sources
     if ($LASTEXITCODE -ne 0) { throw "javac failed on the join bot (exit code $LASTEXITCODE)." }
 }
+
+# The last join client started under each name, for the waits on its log.
+$script:joinBots = @{}
 
 function Start-JoinBotProcess {
     param([string]$JavaExe, [string]$ClassDir, [string]$WorkDir, [int]$Port, [int]$Protocol, [string]$Name,
@@ -209,6 +257,7 @@ function Start-JoinBotProcess {
     $process = Start-Process @startArgs
     # Windows PowerShell 5.1 only keeps the exit code of a process whose handle was read.
     if ($PSVersionTable.PSEdition -eq 'Desktop') { $null = $process.Handle }
+    $script:joinBots[$Name] = $process
     return $process
 }
 

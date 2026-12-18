@@ -51,9 +51,10 @@ public final class Game {
         return out;
     }
 
-    /** Moves a player to another place, in any level, keeping where they look. */
-    public static void teleport(ServerPlayer player, ServerLevel level, double x, double y, double z) {
-        player.teleportTo(level, x, y, z, player.getYRot(), player.getXRot());
+    /** Moves a player to another place, in any level. */
+    public static void teleport(
+            ServerPlayer player, ServerLevel level, double x, double y, double z, float yaw, float pitch) {
+        player.teleportTo(level, x, y, z, yaw, pitch);
     }
 
     /** The y above the highest motion-blocking block of a column, its chunk loaded first. */

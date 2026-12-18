@@ -58,9 +58,27 @@ function Add-JarEntry {
     try { $stream.WriteByte(0) } finally { $stream.Dispose() }
 }
 
+function Test-ForgeJar {
+    param([System.IO.Compression.ZipArchive]$Zip)
+    return [bool]$Zip.GetEntry('META-INF/mods.toml')
+}
+
+function Remove-ManifestLine {
+    param([System.IO.Compression.ZipArchive]$Zip, [string]$Pattern)
+    $entry = $Zip.GetEntry('META-INF/MANIFEST.MF')
+    $reader = New-Object System.IO.StreamReader($entry.Open())
+    try { $text = $reader.ReadToEnd() } finally { $reader.Dispose() }
+    $kept = @($text -split "`r?`n" | Where-Object { $_ -notmatch $Pattern })
+    if ($kept.Count -eq @($text -split "`r?`n").Count) { throw "The manifest has no line matching $Pattern; the test no longer matches the check." }
+    $entry.Delete()
+    $writer = New-Object System.IO.StreamWriter($Zip.CreateEntry('META-INF/MANIFEST.MF').Open())
+    try { $writer.Write(($kept -join "`r`n")) } finally { $writer.Dispose() }
+}
+
 $sourceJars = @(Get-ChildItem -LiteralPath $ArtifactsRoot -Recurse -Filter '*.jar' -File |
         Where-Object { $_.Name -like "*-$($modProps['mod_version']).jar" })
 if ($sourceJars.Count -eq 0) { throw "No release JAR under $ArtifactsRoot. Build the bands first." }
+$forgeJarCount = @($sourceJars | Where-Object { $_.Name -like '*-forge-*' }).Count
 
 $dir = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
 New-Item -ItemType Directory -Path $dir | Out-Null
@@ -84,14 +102,25 @@ try {
             Change = { param($zip) Add-JarEntry $zip 'JoinBot.class' } }
         @{ Name = 'a JAR with a test mod class'; Expect = 'contains test files'
             Change = { param($zip) Add-JarEntry $zip "$packagePath/testmod/neoforge/CqTestNeoForge.class" } }
+        @{ Name = 'a Forge JAR without its refmap'; Expect = "is missing $modId\.refmap\.json"; ForgeOnly = $true
+            Change = { param($zip) if (Test-ForgeJar $zip) { Remove-JarEntry $zip "$modId.refmap.json" } } }
+        @{ Name = 'a Forge JAR whose manifest does not name the mixin config'; Expect = 'manifest has no MixinConfigs'; ForgeOnly = $true
+            Change = { param($zip) if (Test-ForgeJar $zip) { Remove-ManifestLine $zip '^MixinConfigs:' } } }
     )
     $index = 0
     foreach ($case in $cases) {
         $index++
+        if ($case.ForgeOnly -and $forgeJarCount -eq 0) {
+            Write-Host "skip the check refuses $($case.Name): no Forge JAR under $ArtifactsRoot"
+            continue
+        }
         $root = Join-Path $dir "case$index"
         Edit-Jar $root $case.Change
         $result = Invoke-Check $root
-        $refused = ($result.Code -ne 0) -and ($result.Output -match $case.Expect)
+        # Each broken JAR must be refused, for this reason: one refusal must not hide a JAR let through.
+        $refusals = @($result.Output -split "`r?`n" | Where-Object { $_ -match '^\[FAIL\]' -and $_ -match $case.Expect }).Count
+        $broken = if ($case.ForgeOnly) { $forgeJarCount } else { $sourceJars.Count }
+        $refused = ($result.Code -ne 0) -and ($refusals -eq $broken)
         Assert-That $refused "the check refuses $($case.Name)"
         if (-not $refused) { Write-Host $result.Output }
     }

@@ -10,8 +10,8 @@ import org.slf4j.LoggerFactory;
 
 /**
  * What the actions of the config (DENY, REM) keep between two events: the folded refusal log
- * lines, the spacing of player messages and the removal passes. Made with each config; a reload writes the folded
- * lines of the previous one. Server thread only.
+ * lines, the spacing of player messages and the removal passes. Made with each config; a reload hands
+ * them to the next one. Server thread only.
  */
 final class LimitActions {
     private static final Logger LOGGER = LoggerFactory.getLogger(ModInfo.MOD_ID);
@@ -23,12 +23,13 @@ final class LimitActions {
     private final Removals removals;
 
     LimitActions(Config config, LimitActions previous) {
-        refusalLog = new RefusalLog(config.alertsCooldownSeconds() * TICKS_PER_SECOND);
+        int cooldownTicks = config.alertsCooldownSeconds() * TICKS_PER_SECOND;
         if (previous == null) {
+            refusalLog = new RefusalLog(cooldownTicks);
             notices = new PlayerNotices(NOTICE_GAP_TICKS);
             removals = new Removals(config, null);
         } else {
-            previous.refusalLog.flush(LimitActions::log);
+            refusalLog = previous.refusalLog.reloaded(cooldownTicks);
             notices = previous.notices;
             removals = new Removals(config, previous.removals);
         }

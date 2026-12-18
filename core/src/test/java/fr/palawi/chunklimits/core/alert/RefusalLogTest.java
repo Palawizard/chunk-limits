@@ -65,15 +65,15 @@ class RefusalLogTest {
     }
 
     @Test
-    void flushWritesTheFoldedRefusalsAndForgetsEveryChunk() {
+    void aReloadKeepsTheFoldingUnderTheNewCooldown() {
         log.refused(OVERWORLD, 7L, "cows", 0, lines::add);
         log.refused(OVERWORLD, 7L, "cows", 1, lines::add);
-        log.refused(OVERWORLD, 8L, "cows", 1, lines::add);
-        log.flush(lines::add);
-        assertEquals(new RefusalLog.Line(OVERWORLD, 7L, "cows", 1), lines.get(2));
-        assertEquals(3, lines.size());
-        log.refused(OVERWORLD, 8L, "cows", 2, lines::add);
-        assertEquals(4, lines.size(), "written at once after a flush");
+        RefusalLog next = log.reloaded(200);
+        next.refused(OVERWORLD, 7L, "cows", 2, lines::add);
+        next.tick(199, lines::add);
+        assertEquals(1, lines.size());
+        next.tick(200, lines::add);
+        assertEquals(new RefusalLog.Line(OVERWORLD, 7L, "cows", 2), lines.get(1));
     }
 
     @Test

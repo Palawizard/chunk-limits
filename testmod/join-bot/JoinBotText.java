@@ -1,3 +1,5 @@
+import fr.palawi.chunklimits.core.config.Json;
+import fr.palawi.chunklimits.core.config.JsonException;
 import java.io.DataInputStream;
 import java.io.EOFException;
 import java.io.IOException;
@@ -11,12 +13,16 @@ import java.util.Map;
  * its parts in order. From 1.20.3 a component is network NBT; field names are those of the 1.21.1
  * {@code ComponentSerialization} and {@code Style} codecs ({@code text}, {@code translate},
  * {@code with}, {@code extra}, {@code clickEvent} with {@code action} and {@code value},
- * {@code hoverEvent} with {@code action} and {@code contents}). Before 1.20.3 it is a JSON string,
- * kept as received.
+ * {@code hoverEvent} with {@code action} and {@code contents}). Before 1.20.3 it is a JSON string
+ * with the same fields, read with the parser of the mod's core.
  */
 record JoinBotText(String plain, List<String> clicks, List<String> hovers) {
-    static JoinBotText ofJson(String json) {
-        return new JoinBotText(json, List.of(), List.of());
+    static JoinBotText ofJson(String json) throws IOException {
+        try {
+            return of(Json.parse(json));
+        } catch (JsonException e) {
+            throw new IOException("not a JSON text component: " + json, e);
+        }
     }
 
     static JoinBotText read(DataInputStream packet) throws IOException {
@@ -68,6 +74,15 @@ record JoinBotText(String plain, List<String> clicks, List<String> hovers) {
         }
         if (compound.get("extra") != null) {
             flatten(compound.get("extra"), plain, clicks, hovers);
+        }
+    }
+
+    /** Skips the NBT of an item before 1.20.5: nothing, or a compound whose root has a name. */
+    static void skipItemNbt(DataInputStream packet) throws IOException {
+        int type = packet.readUnsignedByte();
+        if (type != 0) {
+            packet.readUTF();
+            readNbt(packet, type, 0);
         }
     }
 

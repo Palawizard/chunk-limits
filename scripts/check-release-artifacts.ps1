@@ -73,6 +73,8 @@ foreach ($band in (Get-VersionMatrix).bands) {
             $jar = Get-ReleaseJar $band.loaders.$loaderName
             $metadataPath = Get-MetadataPath $loaderName
             $required = @($metadataPath, "$modId.mixins.json", "$packagePath/core/ModInfo.class", (Get-EntrypointClass $loaderName))
+            # Forge 47 runs with SRG names, so its mixins need the refmap written at build time.
+            if ($loaderName -eq 'forge') { $required += "$modId.refmap.json" }
             $zip = [System.IO.Compression.ZipFile]::OpenRead($jar.FullName)
             try {
                 $entries = @($zip.Entries | ForEach-Object { $_.FullName })
@@ -95,6 +97,10 @@ foreach ($band in (Get-VersionMatrix).bands) {
             if (-not $metadata.Contains($modVersion)) { throw "$($jar.Name): $metadataPath does not declare version $modVersion." }
             if (-not $metadata.Contains($band.declaredRange)) { throw "$($jar.Name): $metadataPath does not declare Minecraft $($band.declaredRange)." }
             if ($manifest -notmatch "(?m)^Loader-Name: $loaderName\s*$") { throw "$($jar.Name): the manifest has no Loader-Name: $loaderName." }
+            # Forge 47 applies no mixin unless the manifest names the mixin config.
+            if ($loaderName -eq 'forge' -and $manifest -notmatch "(?m)^MixinConfigs: $([regex]::Escape("$modId.mixins.json"))\s*$") {
+                throw "$($jar.Name): the manifest has no MixinConfigs: $modId.mixins.json."
+            }
             Write-ResultLine -Status 'PASS' -Text "$label - $($jar.Name) ($($jar.Length) bytes)"
         } catch {
             $failures++

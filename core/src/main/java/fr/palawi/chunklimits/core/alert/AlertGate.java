@@ -9,7 +9,9 @@ import java.util.Map;
  * After a line for a (dimension, chunk, rule), the next ones wait out {@code cooldownTicks},
  * unless they report an action. On top, at most {@code maxLinesPerMinute} lines go out in any
  * 1200 ticks; the lines past it are counted and reported in one line as soon as the window has
- * room again. Server thread only.
+ * room again. A line that reports an action always goes out, as staff must know what the mod
+ * changed in the world; it still takes a slot of the window. Actions alone can so keep the window
+ * full: the folded line then goes out 1200 ticks after the first line it counts. Server thread only.
  */
 public final class AlertGate {
     private static final int MINUTE_TICKS = 1200;
@@ -22,13 +24,15 @@ public final class AlertGate {
         FOLDED
     }
 
-    private record Key(String dimension, long chunk, int rule) {}
+    private record Key(String dimension, long chunk, String rule) {}
 
     private final int cooldownTicks;
     private final int maxLinesPerMinute;
     private final Map<Key, Long> lastLine = new HashMap<>();
     private final ArrayDeque<Long> sentTicks = new ArrayDeque<>();
     private int folded;
+    /** The tick of the first line counted in {@code folded}. */
+    private long foldedSince;
 
     public AlertGate(int cooldownTicks, int maxLinesPerMinute) {
         if (cooldownTicks < 0 || maxLinesPerMinute < 1) {
@@ -39,29 +43,33 @@ public final class AlertGate {
     }
 
     /**
-     * The gate for a reloaded config: the folded lines and the lines of the last minute go on, so
-     * the server-wide cap holds over a reload; the cooldowns per chunk and rule start over, since
-     * the rule indexes change.
+     * The gate for a reloaded config: the cooldowns, by rule name, the folded lines and the lines of
+     * the last minute go on under the new settings.
      */
     public AlertGate reloaded(int newCooldownTicks, int newMaxLinesPerMinute) {
         AlertGate next = new AlertGate(newCooldownTicks, newMaxLinesPerMinute);
+        next.lastLine.putAll(lastLine);
         next.sentTicks.addAll(sentTicks);
         next.folded = folded;
+        next.foldedSince = foldedSince;
         return next;
     }
 
     /**
      * Decides for one alert line about a chunk and rule.
      *
-     * @param action whether the line reports an action, which the cooldown never holds back
+     * @param action whether the line reports an action, which neither the cooldown nor the cap holds back
      */
-    public Decision offer(String dimension, long chunk, int rule, long tick, boolean action) {
+    public Decision offer(String dimension, long chunk, String rule, long tick, boolean action) {
         Key key = new Key(dimension, chunk, rule);
         Long last = lastLine.get(key);
         if (!action && last != null && tick - last < cooldownTicks) {
             return Decision.COOLDOWN;
         }
-        if (!hasRoom(tick)) {
+        if (!hasRoom(tick) && !action) {
+            if (folded == 0) {
+                foldedSince = tick;
+            }
             folded++;
             return Decision.FOLDED;
         }
@@ -72,12 +80,12 @@ public final class AlertGate {
 
     /**
      * Called each tick: the number of lines folded since the last report, once the window has
-     * room for the folded line (which then takes a slot); 0 otherwise. Also forgets the
-     * cooldowns that ran out.
+     * room for the folded line or the first of them waited 1200 ticks (the folded line then takes
+     * a slot); 0 otherwise. Also forgets the cooldowns that ran out.
      */
     public int takeFolded(long tick) {
         lastLine.values().removeIf(last -> tick - last >= cooldownTicks);
-        if (folded == 0 || !hasRoom(tick)) {
+        if (folded == 0 || (!hasRoom(tick) && tick - foldedSince < MINUTE_TICKS)) {
             return 0;
         }
         sentTicks.addLast(tick);

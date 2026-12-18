@@ -303,11 +303,7 @@ public final class Removals {
             done = removal.getAsBoolean();
         } catch (RuntimeException | LinkageError e) {
             done = gone.getAsBoolean();
-            LOGGER.error(
-                    done
-                            ? ActionMessages.removedWithErrorLog(incident, isBlock, target, position)
-                            : ActionMessages.failedLog(incident, isBlock, target, position),
-                    e);
+            LOGGER.error(ActionMessages.errorLog(incident, isBlock, target, position, done), e);
             return done;
         }
         if (done) {

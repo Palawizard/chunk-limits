@@ -5,8 +5,10 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.channels.WritableByteChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
@@ -115,12 +117,13 @@ public final class Config {
     }
 
     /**
-     * The config file, written first with the defaults when it does not exist. The defaults go
-     * to a temporary file that is then moved in place, so a process killed meanwhile never leaves
-     * a half-written config behind.
+     * The config file, written first with the defaults when it does not exist. A link whose target
+     * is missing, or a file whose state cannot be read, counts as a file that cannot be read,
+     * never as a missing file. The defaults go to a temporary file that is then moved in place,
+     * so a process killed meanwhile never leaves a half-written config behind.
      */
     public static Config loadOrWriteDefaults(Path file) throws IOException, JsonException {
-        if (!Files.exists(file)) {
+        if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) {
             try {
                 Files.createDirectories(file.toAbsolutePath().getParent());
                 Path temp = file.resolveSibling(file.getFileName() + ".tmp");
@@ -129,7 +132,7 @@ public final class Config {
                         StandardOpenOption.CREATE,
                         StandardOpenOption.TRUNCATE_EXISTING,
                         StandardOpenOption.WRITE)) {
-                    channel.write(ByteBuffer.wrap(defaults().toJson().getBytes(StandardCharsets.UTF_8)));
+                    writeFully(channel, ByteBuffer.wrap(defaults().toJson().getBytes(StandardCharsets.UTF_8)));
                     channel.force(true);
                 }
                 Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
@@ -141,6 +144,13 @@ public final class Config {
             return load(file);
         } catch (IOException e) {
             throw new IOException("cannot read " + file + ": " + describe(e), e);
+        }
+    }
+
+    /** One write can stop short, on a full disk for one; the next one then throws the cause. */
+    static void writeFully(WritableByteChannel channel, ByteBuffer bytes) throws IOException {
+        while (bytes.hasRemaining()) {
+            channel.write(bytes);
         }
     }
 

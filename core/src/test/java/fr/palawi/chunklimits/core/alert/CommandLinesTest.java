@@ -170,6 +170,9 @@ class CommandLinesTest {
         assertEquals(
                 "Teleported to incident #1 at minecraft:overworld 0 64 3",
                 CommandLines.teleported(incident).text());
+        assertEquals(
+                "The server refused the teleport to incident #1 in minecraft:overworld",
+                CommandLines.notTeleported(incident).text());
         assertEquals("[Chunk Limits] Alerts off", CommandLines.alerts(false).text());
         assertEquals(
                 List.of("[Chunk Limits] Config reloaded: 1 rule"),

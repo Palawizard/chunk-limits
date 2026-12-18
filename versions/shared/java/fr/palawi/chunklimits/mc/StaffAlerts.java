@@ -27,7 +27,7 @@ public final class StaffAlerts {
 
     /**
      * @param previous the alerts before a config reload, whose players with alerts off stay so and
-     *     whose folded lines still go out
+     *     whose cooldowns and folded lines go on
      */
     StaffAlerts(MinecraftServer server, int cooldownSeconds, int maxLinesPerMinute, StaffAlerts previous) {
         this.server = server;
@@ -39,15 +39,15 @@ public final class StaffAlerts {
 
     /** A new incident, with every rule over its limit in its chunk. */
     void opened(Incident incident, List<AlertMessages.RuleCount> overInChunk, long tick) {
-        if (gate.offer(incident.dimension(), incident.chunk(), incident.rule(), tick, false)
+        if (gate.offer(incident.dimension(), incident.chunk(), incident.ruleName(), tick, false)
                 == AlertGate.Decision.SEND) {
             send(AlertMessages.incident(incident, overInChunk));
         }
     }
 
-    /** A line that reports an action on the incident, which the cooldown never holds back (REM-04). */
+    /** A line that reports an action on the incident, held back by neither the cooldown nor the cap (REM-04). */
     void acted(Incident incident, AlertLine line, long tick) {
-        if (gate.offer(incident.dimension(), incident.chunk(), incident.rule(), tick, true)
+        if (gate.offer(incident.dimension(), incident.chunk(), incident.ruleName(), tick, true)
                 == AlertGate.Decision.SEND) {
             send(line);
         }

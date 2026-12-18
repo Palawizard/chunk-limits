@@ -26,22 +26,29 @@ public final class ActionMessages {
     }
 
     /**
-     * The log line of a removal that threw once its target was gone: {@code [Chunk Limits] #4 hoppers:
-     * broke minecraft:hopper at minecraft:overworld 1 2 3, over the limit of 32, but an error was
-     * thrown, so part of what it held may be lost}.
-     */
-    public static String removedWithErrorLog(Incident incident, boolean block, String target, Position position) {
-        return removedLog(incident, block, target, position)
-                + ", but an error was thrown, so part of what it held may be lost";
-    }
-
-    /**
      * The log line of a removal that left its target in place: {@code [Chunk Limits] #4 hoppers:
      * could not break minecraft:water at minecraft:overworld 1 2 3}.
      */
     public static String failedLog(Incident incident, boolean block, String target, Position position) {
         return PREFIX + "#" + incident.id() + " " + incident.ruleName() + ": could not "
                 + (block ? "break " : "remove ") + target + " at " + incident.dimension() + " " + position;
+    }
+
+    /**
+     * The log line of a removal that threw. With its target gone: {@code [Chunk Limits] #4 hoppers: broke
+     * minecraft:hopper at minecraft:overworld 1 2 3, over the limit of 32, but an error was thrown, so
+     * part of what it held may be lost}. With an entity still in place: {@code [Chunk Limits] #4
+     * carriers: could not remove minecraft:donkey at minecraft:overworld 1 2 3: an error was thrown,
+     * and part of what it held may be on the ground}. A block still in place has dropped nothing, as it
+     * drops its loot once it is gone: the line is the one of {@link #failedLog}.
+     */
+    public static String errorLog(Incident incident, boolean block, String target, Position position, boolean gone) {
+        if (gone) {
+            return removedLog(incident, block, target, position)
+                    + ", but an error was thrown, so part of what it held may be lost";
+        }
+        String failed = failedLog(incident, block, target, position);
+        return block ? failed : failed + ": an error was thrown, and part of what it held may be on the ground";
     }
 
     /** The log line of a pass the action cap stopped while the chunk stays over the limit. */

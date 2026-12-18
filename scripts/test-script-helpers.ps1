@@ -151,7 +151,8 @@ try {
     $verdict = Get-Verdict
     Assert-That ((@($verdict.Problems).Count -eq 0) -and ($verdict.LoadedLine.EndsWith($loaded))) 'Get-SmokeVerdict passes a clean boot and finds the loaded line'
     Test-OneProblem @{ Log = $bootLog.Replace($loaded, '[chunklimits] starting') } "*no '$(Get-LikeLiteral $loaded)' line*" 'Get-SmokeVerdict fails a boot without the loaded line'
-    Test-OneProblem @{ StopSent = $false; LastRconError = 'Connection refused' } '*could not be stopped over RCON: Connection refused' 'Get-SmokeVerdict fails a server RCON could not stop'
+    Test-OneProblem @{ StopSent = $false; Killed = $true; LastRconError = 'Connection refused' } '*could not be stopped over RCON: Connection refused' 'Get-SmokeVerdict fails a server RCON could not stop'
+    Test-OneProblem @{ StopSent = $false; ExitCode = 1; LastRconError = 'Connection refused' } '*stopped by itself with exit code 1 *Connection refused' 'Get-SmokeVerdict says that a server stopped by itself'
     Test-OneProblem @{ Killed = $true; ExitCode = 137 } '*did not exit within 60 s*' 'Get-SmokeVerdict fails a server killed after the stop command'
     Test-OneProblem @{ ExitCode = 1 } '*exited with code 1 after the stop command*' 'Get-SmokeVerdict fails a non-zero exit code'
     Test-OneProblem @{ Log = $bootLog.Replace('All dimensions are saved', 'Saving chunks') } '*did not finish saving*' 'Get-SmokeVerdict fails a boot that did not save the world'
@@ -170,6 +171,27 @@ try {
         "*about the mod: *$(Get-LikeLiteral $modWarnings[0])" 'Get-SmokeVerdict fails another mod warning when one error is expected'
     Test-OneProblem @{ ExpectedModError = 'config error, defaults in use' } "*did not log the expected error 'config error, defaults in use'*" `
         'Get-SmokeVerdict fails a boot that did not log the error it expects'
+
+    $otherFrame = "`tat net.minecraft.server.level.ServerLevel.tick(ServerLevel.java:300)"
+    $crash = "[Server thread/ERROR] [minecraft/MinecraftServer]: Encountered an unexpected exception"
+    Test-OneProblem @{ Log = "$bootLog$stamp $crash`n$otherFrame" } "*the server crashed: *$(Get-LikeLiteral $crash)" 'Get-SmokeVerdict fails a server that crashed outside the mod, saved the world and exited with code 0'
+
+    foreach ($message in 'was slain by Zombie', 'discovered the floor was lava', 'experienced kinetic energy', 'left the confines of this world', "didn't want to live in the same world as Wither") {
+        $death = "[Server thread/INFO] [minecraft/MinecraftServer]: PlainBot $message"
+        Test-OneProblem @{ Log = "$bootLog$stamp $death" } "*a join client died: *$(Get-LikeLiteral $death)" "Get-SmokeVerdict fails a boot where a join client $message"
+    }
+
+    $gameError = "$stamp [Server thread/ERROR] [minecraft/Util]: No key layers in MapLike`n"
+    $modFrame = 'at TRANSFORMER/chunklimits@0.1.0/fr.palawi.chunklimits.mc.LimitServer.tick(LimitServer.java:11)'
+    foreach ($frame in $modFrame, 'at net.minecraft.server.level.ServerLevel.handler$zza000$chunklimits$tick(ServerLevel.java:512)') {
+        Test-OneProblem @{ Log = "$bootLog$gameError`t$frame" } "*thrown through the mod: $(Get-LikeLiteral $frame)" "Get-SmokeVerdict fails on a stack trace with '$frame'"
+    }
+    Assert-That (@((Get-Verdict @{ Log = "$bootLog$gameError$otherFrame" }).Problems).Count -eq 0) 'Get-SmokeVerdict leaves out a stack trace that does not go through the mod'
+    $expectedTrace = "$bootLog$stamp $configError`njava.lang.IllegalStateException: test`n`t$modFrame`n"
+    $verdict = Get-Verdict @{ Log = $expectedTrace; ExpectedModError = 'config error, defaults in use' }
+    Assert-That (@($verdict.Problems).Count -eq 0) 'Get-SmokeVerdict leaves out the stack trace of the error the boot expects'
+    Test-OneProblem @{ Log = "$expectedTrace$gameError`t$modFrame"; ExpectedModError = 'config error, defaults in use' } '*thrown through the mod*' `
+        'Get-SmokeVerdict fails on another stack trace after the expected one'
 
     Set-Content -LiteralPath (Join-Path $dir 'stdout.log') -Encoding utf8 -Value 'Exception in thread "main" java.lang.ExceptionInInitializerError'
     Set-Content -LiteralPath (Join-Path $dir 'stderr.log') -Encoding utf8 -Value 'Caused by: java.lang.NullPointerException'
