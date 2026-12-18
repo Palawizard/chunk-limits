@@ -1,5 +1,6 @@
 package fr.palawi.chunklimits.mc;
 
+import fr.palawi.chunklimits.mixin.FallingBlockEntityAccessor;
 import fr.palawi.chunklimits.mixin.ItemFrameInvoker;
 import fr.palawi.chunklimits.mixin.LivingEntityInvoker;
 import fr.palawi.chunklimits.mixin.MobEquipmentInvoker;
@@ -16,6 +17,8 @@ import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.decoration.BlockAttachedEntity;
 import net.minecraft.world.entity.decoration.ItemFrame;
+import net.minecraft.world.entity.item.FallingBlockEntity;
+import net.minecraft.world.entity.monster.EnderMan;
 import net.minecraft.world.entity.npc.InventoryCarrier;
 import net.minecraft.world.entity.vehicle.ContainerEntity;
 import net.minecraft.world.entity.vehicle.MinecartTNT;
@@ -26,7 +29,7 @@ import net.minecraft.world.level.GameRules;
 
 /**
  * Removes an entity with what it carries (REM-01): its inventory, its equipment with a guaranteed
- * drop, and itself as an item for vehicles and decorations; no loot table and no experience.
+ * drop, and itself as an item for vehicles, decorations and falling blocks; no loot table and no experience.
  * Drops follow {@code doEntityDrops}, except what a chest boat or a container minecart holds, which
  * the game always drops. Each item is taken out once it is on the ground, before the game's own
  * routines run, which clear an inventory first or never: should a drop throw, the entity stays with
@@ -69,6 +72,12 @@ final class EntityDrops {
                 dropCarried(living);
             }
             living.discard();
+        } else if (entity instanceof FallingBlockEntity falling) {
+            // As the game does for one that finds no place to land.
+            if (drops && falling.dropItem && !((FallingBlockEntityAccessor) falling).chunklimits$cancelDrop()) {
+                falling.spawnAtLocation(falling.getBlockState().getBlock());
+            }
+            falling.discard();
         } else {
             entity.discard();
         }
@@ -115,7 +124,8 @@ final class EntityDrops {
 
     /**
      * What the mob carries outside its loot table: the inventory of villagers, piglins, allays and
-     * horses, then the equipment it picked up or was given, then the saddle or the chest the game drops.
+     * horses, then the equipment it picked up or was given, then the block of an enderman, then the saddle
+     * or the chest the game drops.
      */
     private static void dropCarried(LivingEntity living) {
         if (living instanceof InventoryCarrier carrier) {
@@ -126,6 +136,10 @@ final class EntityDrops {
         }
         if (living instanceof Mob mob) {
             dropPreservedEquipment(mob);
+        }
+        if (living instanceof EnderMan enderman && enderman.getCarriedBlock() != null) {
+            enderman.spawnAtLocation(enderman.getCarriedBlock().getBlock());
+            enderman.setCarriedBlock(null);
         }
         // Last: a pig or a strider whose saddle the game drops keeps it on.
         ((LivingEntityInvoker) living).chunklimits$dropEquipment();

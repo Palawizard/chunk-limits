@@ -17,6 +17,7 @@
     "EntityMixin",
     "EntitySectionCallbackMixin",
     "EntityTypeMixin",
+    "FallingBlockEntityAccessor",
     "FunctionExecutionMixin",
     "ItemFrameInvoker",
     "LevelChunkMixin",

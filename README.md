@@ -62,7 +62,7 @@ Each action is off until you set its `enabled` to `true` under `actions` in the 
 |---|---|
 | `denyEntities` | Refuses a new mob that would put a chunk over an entity limit: natural spawns, spawners, breeding, spawn eggs (given back), dispensers and other mods. Mobs from commands, world generation, portals, conversions, buckets, raids and trial spawners are let through (full list in the SPEC). |
 | `denyBlocks` | Refuses a block a player places over a block limit. The block stays in their hand and they see `Hopper limit reached in this chunk (48)` in the action bar. Players with `chunklimits.bypass` are never refused. |
-| `removeEntities` | Every 60 s, and when a chunk loads, removes the entities over the limit. They drop what they carry, and vehicles and decorations drop as items. |
+| `removeEntities` | Every 60 s, and when a chunk loads, removes the entities over the limit. They drop what they carry, and vehicles, decorations and falling blocks drop as items. |
 | `removeBlocks` | In the same pass, breaks the blocks over the limit, highest first, with their drops and contents. |
 
 Removal is capped at 50 entities and 16 blocks a pass, and 20 actions a minute for the whole server. Removals are logged and reported to staff; refusals are only logged. The ender dragon and the wither are never refused or removed. Drops follow the `doEntityDrops` and `doTileDrops` game rules, except what a chest boat or a container minecart holds, which always drops.
