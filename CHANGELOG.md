@@ -18,6 +18,7 @@ All notable changes to Chunk Limits are listed here. The format follows [Keep a 
 - A default config that could not be written whole, on a full disk for example, is reported as such.
 - The staff line about a removal is always sent, even past the cap of lines per minute, and the `N more incidents` line waits one minute at most.
 - An entity whose removal fails because another mod refuses one of its drops with an error keeps the items it has not dropped, and those it has dropped are no longer also on it. The log then says that part of what it held may be on the ground.
+- `/chunklimits reload` no longer lets a second alert or refusal line out for the same chunk and rule before `alerts.cooldownSeconds` has passed.
 - A map in a removed item frame with `Fixed` set no longer keeps the marker of that frame.
 - `/chunklimits tp` answers that the teleport was refused when another mod cancels the change of dimension, instead of saying it succeeded.
 - A staff member who uses `[Teleport]` or `/chunklimits tp` while sleeping is woken up first, instead of being put back beside the bed on waking up, and keeps facing the same way.

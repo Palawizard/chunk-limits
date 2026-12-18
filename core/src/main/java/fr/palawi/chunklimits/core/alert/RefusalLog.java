@@ -8,7 +8,7 @@ import java.util.Map;
 /**
  * When a refusal (DENY-01, DENY-02) is logged: the first one of a (dimension, chunk, rule) at once,
  * the next ones folded during {@code cooldownTicks} and logged as one line with their number when
- * the cooldown ends. Rules are keyed by name, so a reload keeps the folding. Server thread only.
+ * the cooldown ends. Rules are keyed by name, so the folding goes on over a reload. Server thread only.
  */
 public final class RefusalLog {
     /** A log line to write: the refusals of a rule in a chunk since the previous line. */
@@ -58,15 +58,11 @@ public final class RefusalLog {
         }
     }
 
-    /** Writes every folded refusal now: the config is replaced. */
-    public void flush(Writer writer) {
-        for (Map.Entry<Key, Folded> entry : folded.entrySet()) {
-            Key key = entry.getKey();
-            if (entry.getValue().pending > 0) {
-                writer.write(new Line(key.dimension(), key.chunk(), key.rule(), entry.getValue().pending));
-            }
-        }
-        folded.clear();
+    /** The log for a reloaded config: the folded refusals go on, under the new cooldown. */
+    public RefusalLog reloaded(int newCooldownTicks) {
+        RefusalLog next = new RefusalLog(newCooldownTicks);
+        next.folded.putAll(folded);
+        return next;
     }
 
     /** Writes the folded refusals whose cooldown ended, and forgets the chunks with none left. */

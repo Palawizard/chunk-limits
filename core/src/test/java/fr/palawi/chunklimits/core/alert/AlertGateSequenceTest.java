@@ -35,7 +35,8 @@ class AlertGateSequenceTest {
                 boolean action = random.nextInt(3) == 0;
                 boolean room = inWindow(sent, tick) < cap;
                 long chunk = ChunkKeys.pack(random.nextInt(6), 0);
-                AlertGate.Decision decision = gate.offer("minecraft:overworld", chunk, random.nextInt(2), tick, action);
+                AlertGate.Decision decision =
+                        gate.offer("minecraft:overworld", chunk, "rule" + random.nextInt(2), tick, action);
                 if (action) {
                     assertEquals(AlertGate.Decision.SEND, decision, "action at tick " + tick);
                 }

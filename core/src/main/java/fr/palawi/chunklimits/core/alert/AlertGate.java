@@ -24,7 +24,7 @@ public final class AlertGate {
         FOLDED
     }
 
-    private record Key(String dimension, long chunk, int rule) {}
+    private record Key(String dimension, long chunk, String rule) {}
 
     private final int cooldownTicks;
     private final int maxLinesPerMinute;
@@ -43,12 +43,12 @@ public final class AlertGate {
     }
 
     /**
-     * The gate for a reloaded config: the folded lines and the lines of the last minute go on, so
-     * the server-wide cap holds over a reload; the cooldowns per chunk and rule start over, since
-     * the rule indexes change.
+     * The gate for a reloaded config: the cooldowns, by rule name, the folded lines and the lines of
+     * the last minute go on under the new settings.
      */
     public AlertGate reloaded(int newCooldownTicks, int newMaxLinesPerMinute) {
         AlertGate next = new AlertGate(newCooldownTicks, newMaxLinesPerMinute);
+        next.lastLine.putAll(lastLine);
         next.sentTicks.addAll(sentTicks);
         next.folded = folded;
         next.foldedSince = foldedSince;
@@ -60,7 +60,7 @@ public final class AlertGate {
      *
      * @param action whether the line reports an action, which neither the cooldown nor the cap holds back
      */
-    public Decision offer(String dimension, long chunk, int rule, long tick, boolean action) {
+    public Decision offer(String dimension, long chunk, String rule, long tick, boolean action) {
         Key key = new Key(dimension, chunk, rule);
         Long last = lastLine.get(key);
         if (!action && last != null && tick - last < cooldownTicks) {
