@@ -64,8 +64,8 @@ final class EntityDrops {
             }
         } else if (entity instanceof HangingEntity hanging) {
             // Item frames and paintings check doEntityDrops themselves.
-            if (drops && hanging instanceof ItemFrame frame) {
-                dropFramedItem(frame);
+            if (hanging instanceof ItemFrame frame) {
+                emptyFrame(frame, drops);
             }
             hanging.dropItem(null);
             hanging.discard();
@@ -86,15 +86,23 @@ final class EntityDrops {
 
     /**
      * The game empties the frame, then drops it, then drops its item, which would be lost should that
-     * last drop throw. The item goes first here, and the map it shows forgets the frame.
+     * last drop throw. The item goes first here, with the same odds: never from a fixed frame, else by
+     * the frame's drop chance. The map it shows always forgets the frame.
      */
-    private static void dropFramedItem(ItemFrame frame) {
+    private static void emptyFrame(ItemFrame frame, boolean drops) {
+        ItemFrameInvoker invoker = (ItemFrameInvoker) frame;
         ItemStack item = frame.getItem().copy();
-        if (!item.isEmpty()) {
-            frame.spawnAtLocation(item);
-            ((ItemFrameInvoker) frame).chunklimits$removeFramedMap(item);
-            frame.setItem(ItemStack.EMPTY);
+        if (item.isEmpty()) {
+            return;
         }
+        if (drops
+                && !invoker.chunklimits$fixed()
+                && frame.level().getRandom().nextFloat() < invoker.chunklimits$dropChance()) {
+            frame.spawnAtLocation(item);
+        }
+        // Before the frame is emptied: 1.20.1 finds the map through the item still in it.
+        invoker.chunklimits$removeFramedMap(item);
+        frame.setItem(ItemStack.EMPTY);
     }
 
     private static void dropInventory(Entity entity, Container inventory) {
