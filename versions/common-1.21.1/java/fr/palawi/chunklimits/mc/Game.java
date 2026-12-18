@@ -51,14 +51,9 @@ public final class Game {
         return out;
     }
 
-    /** Moves a player to another place, in any level, keeping where they look. */
-    public static void teleport(ServerPlayer player, ServerLevel level, double x, double y, double z) {
-        float yaw = player.getYRot();
-        float pitch = player.getXRot();
-        // A sleeping player would be put back beside the bed on waking up. Waking turns them to it.
-        if (player.isSleeping()) {
-            player.stopSleepInBed(true, true);
-        }
+    /** Moves a player to another place, in any level. */
+    public static void teleport(
+            ServerPlayer player, ServerLevel level, double x, double y, double z, float yaw, float pitch) {
         player.teleportTo(level, x, y, z, yaw, pitch);
     }
 
