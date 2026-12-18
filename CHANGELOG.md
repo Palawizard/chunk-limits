@@ -51,5 +51,5 @@ First release, for Minecraft 1.21.1 on NeoForge.
 - Clients from Minecraft 1.21.6 ask for confirmation before running the commands behind the `[Teleport]` and `[Show]` buttons.
 
 [Unreleased]: https://github.com/Palawizard/chunk-limits/compare/v0.1.1...HEAD
-[0.1.1]: https://github.com/Palawizard/chunk-limits/compare/v0.1.0...v0.1.1
+[0.1.1]: https://github.com/Palawizard/chunk-limits/releases/tag/v0.1.1
 [0.1.0]: https://github.com/Palawizard/chunk-limits/releases/tag/v0.1.0
