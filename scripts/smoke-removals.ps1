@@ -33,9 +33,9 @@ function Get-SmokeRemovalRules {
     param([bool]$Remove, [int]$Seconds = 2, [int]$CowLimit = 30, [int]$Recount = 2)
     $on = if ($Remove) { 'true' } else { 'false' }
     # With the removals on, neither the cooldown nor the cap may hold back their staff lines.
-    # The entity cap leaves room for the chest minecarts of the mineshafts around: at the default of
-    # 50 a pass, a world with many of them has the cows removed over two passes.
     $alerts = if ($Remove) { '"cooldownSeconds": 300, "maxLinesPerMinute": 1' } else { '"cooldownSeconds": 0, "maxLinesPerMinute": 1000' }
+    # A pass shares its entity cap over the whole server, and the minecarts rule also removes the chest
+    # minecarts of the mineshafts: with many of them, the default of 50 runs out before the last cow.
     return @"
 {
   "alerts": {$alerts},
