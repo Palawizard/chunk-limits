@@ -176,8 +176,10 @@ try {
     $crash = "[Server thread/ERROR] [minecraft/MinecraftServer]: Encountered an unexpected exception"
     Test-OneProblem @{ Log = "$bootLog$stamp $crash`n$otherFrame" } "*the server crashed: *$(Get-LikeLiteral $crash)" 'Get-SmokeVerdict fails a server that crashed outside the mod, saved the world and exited with code 0'
 
-    $death = '[Server thread/INFO] [minecraft/MinecraftServer]: PlainBot was slain by Zombie'
-    Test-OneProblem @{ Log = "$bootLog$stamp $death" } "*a join client died: *$(Get-LikeLiteral $death)" 'Get-SmokeVerdict fails a boot where a join client died'
+    foreach ($message in 'was slain by Zombie', 'discovered the floor was lava', 'experienced kinetic energy', 'left the confines of this world', "didn't want to live in the same world as Wither") {
+        $death = "[Server thread/INFO] [minecraft/MinecraftServer]: PlainBot $message"
+        Test-OneProblem @{ Log = "$bootLog$stamp $death" } "*a join client died: *$(Get-LikeLiteral $death)" "Get-SmokeVerdict fails a boot where a join client $message"
+    }
 
     $gameError = "$stamp [Server thread/ERROR] [minecraft/Util]: No key layers in MapLike`n"
     $modFrame = 'at TRANSFORMER/chunklimits@0.1.0/fr.palawi.chunklimits.mc.LimitServer.tick(LimitServer.java:11)'
