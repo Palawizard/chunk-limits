@@ -6,8 +6,8 @@
 
 ### Per-chunk limits on entities and blocks for Minecraft servers, with staff alerts
 
-[![Minecraft](https://img.shields.io/badge/Minecraft-1.21.1-62B47A?logo=minecraft&logoColor=white)](docs/SUPPORT.md)
-[![Loader](https://img.shields.io/badge/Loader-NeoForge-2d6a4f)](docs/SUPPORT.md)
+[![Minecraft](https://img.shields.io/badge/Minecraft-1.20.1%20%7C%201.21.1-62B47A?logo=minecraft&logoColor=white)](docs/SUPPORT.md)
+[![Loader](https://img.shields.io/badge/Loader-Forge%20%7C%20NeoForge-2d6a4f)](docs/SUPPORT.md)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 <p align="center">
@@ -24,7 +24,7 @@ By default it only reports. Refusing new mobs, refusing blocks placed by players
 - Required on the server only. Vanilla clients join.
 - Adds no blocks, items or registry entries. No dependencies beyond the loader.
 
-Paper and Spigot servers have plugins for this, such as ChunkSpawnerLimiter and Insights. Chunk Limits is a mod for modded servers. The first release, 0.1.0, is a beta for NeoForge 1.21.1. Forge 1.20.1 follows in 0.1.1, then Fabric.
+Paper and Spigot servers have plugins for this, such as ChunkSpawnerLimiter and Insights. Chunk Limits is a mod for modded servers. It is in beta, for Forge on Minecraft 1.20.1 and NeoForge on Minecraft 1.21.1. Fabric is next.
 
 ## Installation
 

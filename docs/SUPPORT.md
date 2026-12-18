@@ -15,7 +15,7 @@ Side: required on the server only. Vanilla clients join.
 | Band | Compiles against | Declared | Java | Loader | Release |
 |---|---|---|---|---|---|
 | 1.21 to 1.21.4 | 1.21.1 | 1.21.1 | 21 | NeoForge 21.1.x | 0.1.0 |
-| 1.20 to 1.20.1 | 1.20.1 | 1.20.1 | 17 | Forge 47.x | 0.1.1 (in development) |
+| 1.20 to 1.20.1 | 1.20.1 | 1.20.1 | 17 | Forge 47.x | 0.1.1 |
 
 Fabric 1.20.1 and 1.21.1, then 26.x up to the latest release, are planned before 1.0.0 (ADR-003 in [DECISIONS.md](DECISIONS.md)).
 

@@ -4,6 +4,10 @@ All notable changes to Chunk Limits are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-18
+
+Adds Minecraft 1.20.1 on Forge, and fixes removals, alerts and teleports on both loaders.
+
 ### Added
 
 - Forge for Minecraft 1.20.1, with the same rules, commands, alerts, markers and actions as NeoForge 1.21.1.
@@ -46,5 +50,6 @@ First release, for Minecraft 1.21.1 on NeoForge.
 - Machines from other mods that only drop their inventory when a player breaks them lose it when the mod breaks them.
 - Clients from Minecraft 1.21.6 ask for confirmation before running the commands behind the `[Teleport]` and `[Show]` buttons.
 
-[Unreleased]: https://github.com/Palawizard/chunk-limits/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Palawizard/chunk-limits/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/Palawizard/chunk-limits/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Palawizard/chunk-limits/releases/tag/v0.1.0
