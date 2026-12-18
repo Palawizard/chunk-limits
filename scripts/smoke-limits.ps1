@@ -101,10 +101,12 @@ function Get-SmokeCount {
     return [int]$found.Groups[1].Value
 }
 
-function Clear-SmokeWildCows {
-    # The cows of the world generation, at any height, in the chunk and up to three chunks around it.
-    param([int]$X, [int]$Z)
-    Invoke-SmokeRcon -Command "kill @e[type=minecraft:cow,x=$($X - 48),y=-64,z=$($Z - 48),dx=112,dy=400,dz=112]" | Out-Null
+function Clear-SmokeWildEntities {
+    # The entities of the world generation, at any height, in the chunk and up to three chunks around it.
+    param([int]$X, [int]$Z, [string[]]$Types = @('minecraft:cow'))
+    foreach ($type in $Types) {
+        Invoke-SmokeRcon -Command "kill @e[type=$type,x=$($X - 48),y=-64,z=$($Z - 48),dx=112,dy=400,dz=112]" -Pattern 'Killed|No entity was found' | Out-Null
+    }
     # A killed mob counts until its 20-tick death animation ends.
     Start-Sleep -Seconds 2
 }
@@ -259,7 +261,12 @@ function Invoke-SmokeReloadedRules {
     Invoke-SmokeRcon -Command 'kill @e[tag=cq_kept,limit=1]' -Pattern 'Killed' | Out-Null
     Wait-SmokeCount -X 4020 -Z 4020 -Rule 'cows' -Count 2
     Wait-SmokeLog -Offset $offset -Pattern "\[Chunk Limits\] #$keptCows cows closed at 2/2 in minecraft:overworld chunk 251 251" | Out-Null
-    Invoke-SmokeRcon -Command 'chunklimits list' -Pattern "#$starterId hoppers 49/4 " | Out-Null
+    # The wild cows of other chunks open incidents too, which can push this one to a later page.
+    $page = 0
+    do {
+        $page++
+        $answer = Invoke-SmokeRcon -Command "chunklimits list $page" -Pattern '^\[Chunk Limits\] Incidents, page '
+    } until ($answer -match "#$starterId hoppers 49/4 ")
     Wait-SmokeLog -Offset $offset -Pattern "hoppers 30/4 at minecraft:overworld $($Starter.ThirtyX) 230 $($Starter.ThirtyZ)," | Out-Null
     Assert-SmokeNoDrift -Offset $debugOffset
     Invoke-SmokeRcon -Command "fill $($Starter.X) 230 $($Starter.Z) $($Starter.X + 6) 230 $($Starter.Z + 6) minecraft:air" -Pattern 'Successfully filled 49' | Out-Null
@@ -330,6 +337,7 @@ function Invoke-SmokeReloadedRules {
     Invoke-SmokeRcon -Command 'setblock 4088 201 4072 minecraft:oak_fence' -Pattern 'Changed the block' | Out-Null
     $offset = Get-SmokeLogOffset
     $lead = if ($versionSettings.ItemComponents) { 'leash:[I;4088,201,4072]' } else { 'Leash:{X:4088,Y:201,Z:4072}' }
+    Clear-SmokeWildEntities -X 4080 -Z 4064 -Types 'minecraft:wolf'
     foreach ($dz in 0, 2, 4) {
         Invoke-SmokeRcon -Command "summon minecraft:cow 4086.5 201 $(4070 + $dz).5 {NoAI:1b,$lead}" -Pattern 'Summoned' | Out-Null
     }

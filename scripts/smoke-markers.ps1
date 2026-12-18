@@ -65,10 +65,14 @@ function Invoke-SmokeMarkers {
     # Chunk 275 240: 5 hoppers over a limit of 2 at rising heights, and 5 cows over 2.
     $x = 4400
     $z = 3840
-    Write-SmokeConfig (Get-SmokeMarkerRules -Lifetime 3)
-    Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 2 rules' | Out-Null
+    # No rule on cows until the wild ones are gone: an incident they opened would still be open.
+    Write-SmokeConfig (Get-SmokeCarrierRules -Remove $false)
+    Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 1 rule\b' | Out-Null
     Invoke-SmokeRcon -Command "forceload add $x $z" -Pattern '^Marked chunk' | Out-Null
     Wait-SmokeLoaded @("$x 200 $z")
+    Clear-SmokeWildEntities -X $x -Z $z
+    Write-SmokeConfig (Get-SmokeMarkerRules -Lifetime 3)
+    Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 2 rules' | Out-Null
     $offset = Get-SmokeLogOffset
     Invoke-SmokeRcon -Command "fill $x 199 $z $($x + 15) 199 $($z + 15) minecraft:stone" -Pattern 'Successfully filled|No blocks were filled' | Out-Null
     for ($i = 0; $i -lt 5; $i++) {

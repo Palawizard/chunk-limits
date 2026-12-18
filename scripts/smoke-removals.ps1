@@ -18,9 +18,11 @@
 # While the End chunk is loaded, StaffBot's tp to the water incident is cancelled as another mod can,
 # and answered as refused.
 # In the next chunk east, over limits of 0: a chest boat, a TNT minecart, an item frame, an armor
-# stand, a villager and a donkey with a chest, each with what it carries on the ground, once; a chest
-# boat and an armor stand whose item throws, which stay without dropping themselves; with
-# doEntityDrops off, an armor stand, a TNT minecart, a boat and a vindicator that drop nothing.
+# stand, a villager and a saddled donkey with a chest, each with what it carries on the ground, once;
+# a fixed item frame, one that never drops its item and one with a map, whose marker goes; eight kinds
+# of entities whose item throws, which stay with what they have not dropped; with doEntityDrops off,
+# a chest boat and a chest minecart that drop their contents alone, and an item frame, an armor
+# stand, a TNT minecart, a boat and a vindicator that drop nothing.
 # Last, 5 cows in a chunk no player loads: they leave the count when it unloads and come back when
 # it loads; over a limit of 2 while it is unloaded, with a pass every hour, loading the chunk again
 # removes 3 of them at once.
@@ -72,7 +74,7 @@ function Invoke-SmokeRemovals {
     Invoke-SmokeRcon -Command "fill $($from[0]) 199 $($from[1]) $($to[0]) 199 $($to[1]) minecraft:stone" -Pattern 'Successfully filled|No blocks were filled' | Out-Null
     Invoke-SmokeRcon -Command "fill $($from[0]) 200 $($from[1]) $($to[0]) 210 $($to[1]) minecraft:air" -Pattern 'Successfully filled|No blocks were filled' | Out-Null
     Invoke-SmokeRcon -Command "kill @e[type=!minecraft:player,x=$($from[0]),y=190,z=$($from[1]),dx=24,dy=40,dz=24]" | Out-Null
-    Clear-SmokeWildCows -X $x0 -Z $z0
+    Clear-SmokeWildEntities -X $x0 -Z $z0 -Types 'minecraft:cow', 'minecraft:chest_minecart', 'minecraft:zombie'
     Write-SmokeConfig (Get-SmokeRemovalRules -Remove $false)
     Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 7 rules' | Out-Null
 
@@ -220,64 +222,98 @@ function Invoke-SmokeRemovals {
     Write-Host '  a zombie whose drop threw stayed with its item and was tried once; a hopper whose contents threw was broken with its own item, the log saying part of its contents may be lost'
 }
 
+$smokeCarrierTypes = 'chest_boat', 'tnt_minecart', 'item_frame', 'armor_stand', 'villager', 'donkey', 'boat', 'vindicator', 'allay',
+    'chest_minecart', 'strider' | ForEach-Object { "minecraft:$_" }
+
 function Get-SmokeCarrierRules {
     param([bool]$Remove)
     $on = if ($Remove) { 'true' } else { 'false' }
+    $targets = ($smokeCarrierTypes | ForEach-Object { "`"$_`"" }) -join ', '
     return @"
 {
   "alerts": {"cooldownSeconds": 0, "maxLinesPerMinute": 1000},
   "actions": {"maxPerMinute": 1000, "removeEntities": {"enabled": $on, "seconds": 2}},
   "rules": [
-    {"name": "carriers", "kind": "entities", "targets": ["minecraft:chest_boat", "minecraft:tnt_minecart", "minecraft:item_frame", "minecraft:armor_stand", "minecraft:villager", "minecraft:donkey", "minecraft:boat", "minecraft:vindicator", "minecraft:allay", "minecraft:chest_minecart"], "limit": 0}
+    {"name": "carriers", "kind": "entities", "targets": [$targets], "limit": 0}
   ]
 }
 "@
 }
 
+function Add-SmokeFramedMaps {
+    # Puts a new map in the item frame at each 'x z', then waits for its marker on the map, within 10
+    # ticks. The maps of earlier frames must have lost theirs.
+    param([string[]]$Frames)
+    foreach ($frame in $Frames) {
+        $x, $z = $frame -split ' '
+        Invoke-SmokeRcon -Command "cqtest framemap @e[type=minecraft:item_frame,x=$x.5,y=200,z=$z.5,distance=..1,limit=1]" -Pattern '^framemap set' | Out-Null
+    }
+    $deadline = (Get-Date).AddSeconds(10)
+    while (($markers = Invoke-SmokeRcon -Command 'cqtest mapmarkers' -Pattern '^mapmarkers \d') -ne "mapmarkers $($Frames.Count)") {
+        if ((Get-Date) -gt $deadline) { throw "The framed maps show '$markers', expected $($Frames.Count)." }
+        Start-Sleep -Milliseconds 250
+    }
+}
+
 function Invoke-SmokeCarrierRemovals {
     # Chunk 265 250, loaded by the two clients: one entity of each kind EntityDrops treats in its own
-    # way, 5 blocks apart, which drops itself or what it carries.
+    # way, 5 blocks apart, which drops itself or what it carries, and the item frames that differ.
     $x0 = 4240
     $z0 = 4000
     Wait-SmokeLoaded @("$x0 199 $($z0 - 4)", "$($x0 + 19) 199 $($z0 + 19)")
     Invoke-SmokeRcon -Command "fill $x0 199 $($z0 - 4) $($x0 + 19) 199 $($z0 + 19) minecraft:stone" -Pattern 'Successfully filled|No blocks were filled' | Out-Null
     Invoke-SmokeRcon -Command "fill $x0 200 $z0 $($x0 + 15) 210 $($z0 + 15) minecraft:air" -Pattern 'Successfully filled|No blocks were filled' | Out-Null
     Invoke-SmokeRcon -Command "kill @e[type=!minecraft:player,x=$x0,y=190,z=$z0,dx=16,dy=40,dz=16]" | Out-Null
+    Clear-SmokeWildEntities -X $x0 -Z $z0 -Types $smokeCarrierTypes
     Write-SmokeConfig (Get-SmokeCarrierRules -Remove $false)
     Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 1 rule\b' | Out-Null
 
     $helmet = Get-SmokeItemNbt $versionSettings 'minecraft:iron_helmet'
     $sword = Get-SmokeItemNbt $versionSettings 'minecraft:iron_sword'
-    $frame = "Facing:1b,Pos:[$($x0 + 13).5d,200.0d,$($z0 + 3).5d],TileX:$($x0 + 13),TileY:200,TileZ:$($z0 + 3)"
+    $emerald = Get-SmokeItemNbt $versionSettings 'minecraft:emerald'
+    $gold = Get-SmokeItemNbt $versionSettings 'minecraft:gold_ingot' -Count 4 -Slot 2
+    $cursed = Get-SmokeItemNbt $versionSettings 'minecraft:iron_sword' -Slot 3 -Enchantment 'minecraft:vanishing_curse'
+    $frames = @{}
+    foreach ($spot in @(13, 3), @(2, 8), @(7, 8), @(13, 8)) {
+        $fx = $x0 + $spot[0]
+        $fz = $z0 + $spot[1]
+        $frames["$spot"] = "Facing:1b,Pos:[$fx.5d,200.0d,$fz.5d],TileX:$fx,TileY:200,TileZ:$fz"
+    }
+    $frame = $frames['13 3']
     $carriers = @(
         @{ Type = 'chest_boat'; X = 2; Z = 3; Drops = 'minecraft:diamond=5 minecraft:oak_chest_boat=1'
             Nbt = "Items:[$(Get-SmokeItemNbt $versionSettings 'minecraft:diamond' -Count 5 -Slot 0)]" }
         @{ Type = 'tnt_minecart'; X = 7; Z = 3; Drops = 'minecraft:tnt_minecart=1'; Nbt = '' }
         @{ Type = 'item_frame'; X = 13; Z = 3; Drops = 'minecraft:emerald=1 minecraft:item_frame=1'
-            Nbt = "$frame,Item:$(Get-SmokeItemNbt $versionSettings 'minecraft:emerald')" }
-        @{ Type = 'armor_stand'; X = 2; Z = 12; Drops = 'minecraft:armor_stand=1 minecraft:iron_helmet=1 minecraft:iron_sword=1'
+            Nbt = "$frame,Item:$emerald" }
+        @{ Type = 'item_frame'; X = 2; Z = 8; Drops = ''; Nbt = "$($frames['2 8']),Fixed:1b" }
+        @{ Type = 'item_frame'; X = 7; Z = 8; Drops = 'minecraft:item_frame=1'; Nbt = "$($frames['7 8']),ItemDropChance:0.0f,Item:$emerald" }
+        @{ Type = 'item_frame'; X = 13; Z = 8; Drops = 'minecraft:filled_map=1 minecraft:item_frame=1'; Nbt = $frames['13 8'] }
+        @{ Type = 'armor_stand'; X = 2; Z = 13; Drops = 'minecraft:armor_stand=1 minecraft:iron_helmet=1 minecraft:iron_sword=1'
             Nbt = "ArmorItems:[{},{},{},$helmet],HandItems:[$sword,{}]" }
-        @{ Type = 'villager'; X = 7; Z = 12; Drops = 'minecraft:bread=3'
+        @{ Type = 'villager'; X = 7; Z = 13; Drops = 'minecraft:bread=3'
             Nbt = "NoAI:1b,Inventory:[$(Get-SmokeItemNbt $versionSettings 'minecraft:bread' -Count 3)]" }
-        @{ Type = 'donkey'; X = 13; Z = 12; Drops = 'minecraft:chest=1 minecraft:gold_ingot=4'
-            Nbt = "NoAI:1b,ChestedHorse:1b,Items:[$(Get-SmokeItemNbt $versionSettings 'minecraft:gold_ingot' -Count 4 -Slot 2)]" }
+        @{ Type = 'donkey'; X = 13; Z = 13; Drops = 'minecraft:chest=1 minecraft:gold_ingot=4 minecraft:iron_sword=1 minecraft:saddle=1'
+            Nbt = "NoAI:1b,ChestedHorse:1b,SaddleItem:$(Get-SmokeItemNbt $versionSettings 'minecraft:saddle'),Items:[$gold,$cursed]" }
     )
     foreach ($carrier in $carriers) {
         Invoke-SmokeRcon -Command "summon minecraft:$($carrier.Type) $($x0 + $carrier.X).5 200 $($z0 + $carrier.Z).5 {$($carrier.Nbt)}" -Pattern 'Summoned' | Out-Null
     }
-    Wait-SmokeCount -X $x0 -Z $z0 -Rule 'carriers' -Count 6
+    Add-SmokeFramedMaps @("$($x0 + 2) $($z0 + 8)", "$($x0 + 13) $($z0 + 8)")
+    Wait-SmokeCount -X $x0 -Z $z0 -Rule 'carriers' -Count $carriers.Count
     $offset = Get-SmokeLogOffset
     Write-SmokeConfig (Get-SmokeCarrierRules -Remove $true)
     Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 1 rule\b' | Out-Null
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'carriers' -Count 0
     $log = (Get-ServerLogText $serverDir).Substring($offset)
     foreach ($carrier in $carriers) {
-        if ($log -notmatch "removed minecraft:$($carrier.Type) at minecraft:overworld ") { throw "No removal of the $($carrier.Type) is logged." }
         $x = $x0 + $carrier.X
         $z = $z0 + $carrier.Z
+        if ($log -notmatch "removed minecraft:$($carrier.Type) at minecraft:overworld $x 200 $z\b") { throw "No removal of the $($carrier.Type) at $x 200 $z is logged." }
         $items = Get-SmokeGroundItems -From "$($x - 2) 199 $($z - 2)" -To "$($x + 2) 203 $($z + 2)"
-        if ($items -ne "items $($carrier.Drops)") { throw "The removed $($carrier.Type) dropped '$items', expected '$($carrier.Drops)'." }
+        if ($items -ne "items $($carrier.Drops)".Trim()) { throw "The removed $($carrier.Type) dropped '$items', expected '$($carrier.Drops)'." }
     }
+    Invoke-SmokeRcon -Command 'cqtest mapmarkers' -Pattern '^mapmarkers 0\b' | Out-Null
     $tnt = Invoke-SmokeRcon -Command "execute if entity @e[type=minecraft:tnt,x=$x0,y=190,z=$z0,dx=16,dy=40,dz=16]" -Pattern '^Test (passed|failed)'
     if ($tnt -notmatch '^Test failed') { throw 'Removing the TNT minecart primed its TNT.' }
 
@@ -288,7 +324,6 @@ function Invoke-SmokeCarrierRemovals {
     $offset = Get-SmokeLogOffset
     $throwing = Get-SmokeItemNbt $versionSettings 'minecraft:stick' -Name 'cq-throw'
     $bread = Get-SmokeItemNbt $versionSettings 'minecraft:bread'
-    $emerald = Get-SmokeItemNbt $versionSettings 'minecraft:emerald'
     $slots = @{}
     foreach ($first in 0, 2) {
         $slots[$first] = "$(Get-SmokeItemNbt $versionSettings 'minecraft:diamond' -Slot $first),$(Get-SmokeItemNbt $versionSettings 'minecraft:stick' -Slot ($first + 1) -Name 'cq-throw'),$(Get-SmokeItemNbt $versionSettings 'minecraft:emerald' -Slot ($first + 2))"
@@ -304,6 +339,9 @@ function Invoke-SmokeCarrierRemovals {
         @{ Type = 'allay'; X = 13; Z = 8; Path = 'Inventory'; Nbt = "NoAI:1b,Inventory:[$throwing]" }
         @{ Type = 'vindicator'; X = 2; Z = 13; Path = 'HandItems'; First = 'bread'
             Nbt = "NoAI:1b,HandItems:[$bread,$throwing],HandDropChances:[2.0f,2.0f]" }
+        # Its saddle drops after its equipment, so it is not on the ground when the equipment throws.
+        @{ Type = 'strider'; X = 8; Z = 13; Path = 'HandItems'
+            Nbt = "NoAI:1b,Saddle:1b,HandItems:[$throwing,{}],HandDropChances:[2.0f,0.0f]" }
     )
     foreach ($thrower in $throwers) {
         Invoke-SmokeRcon -Command "summon minecraft:$($thrower.Type) $($x0 + $thrower.X).5 200 $($z0 + $thrower.Z).5 {$($thrower.Nbt)}" -Pattern 'Summoned' | Out-Null
@@ -320,6 +358,8 @@ function Invoke-SmokeCarrierRemovals {
         if ($thrower.First -and $kept -match "minecraft:$($thrower.First)\b") { throw "The $type still holds what it dropped: $kept" }
         if ($thrower.Nbt.Contains('minecraft:emerald') -and $kept -notmatch 'minecraft:emerald') { throw "The $type lost the item after the one that threw: $kept" }
     }
+    $saddle = Invoke-SmokeRcon -Command "data get entity @e[type=minecraft:strider,$box,limit=1] Saddle"
+    if ($saddle -notmatch ': 1b$') { throw "The strider whose item threw lost its saddle: $saddle" }
     # The game drops their items as they are killed: the item is renamed first, to throw no more.
     foreach ($thrower in $throwers) {
         $selector = "@e[type=minecraft:$($thrower.Type),$box,limit=1]"
@@ -332,7 +372,10 @@ function Invoke-SmokeCarrierRemovals {
     # The contents of a chest boat and of a chest minecart drop whatever doEntityDrops says.
     Invoke-SmokeRcon -Command 'gamerule doEntityDrops false' -Pattern 'doEntityDrops' | Out-Null
     try {
-        $offset = Get-SmokeLogOffset
+        Write-SmokeConfig (Get-SmokeCarrierRules -Remove $false)
+        Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 1 rule\b' | Out-Null
+        Invoke-SmokeRcon -Command "summon minecraft:item_frame $($x0 + 13).5 200 $($z0 + 8).5 {$($frames['13 8'])}" -Pattern 'Summoned' | Out-Null
+        Add-SmokeFramedMaps "$($x0 + 13) $($z0 + 8)"
         Invoke-SmokeRcon -Command "summon minecraft:armor_stand $($x0 + 7).5 200 $($z0 + 7).5 {ArmorItems:[{},{},{},$helmet]}" -Pattern 'Summoned' | Out-Null
         Invoke-SmokeRcon -Command "summon minecraft:tnt_minecart $($x0 + 2).5 200 $($z0 + 3).5" -Pattern 'Summoned' | Out-Null
         Invoke-SmokeRcon -Command "summon minecraft:boat $($x0 + 12).5 200 $($z0 + 3).5" -Pattern 'Summoned' | Out-Null
@@ -340,16 +383,20 @@ function Invoke-SmokeCarrierRemovals {
         $diamonds = "Items:[$(Get-SmokeItemNbt $versionSettings 'minecraft:diamond' -Count 5 -Slot 0)]"
         Invoke-SmokeRcon -Command "summon minecraft:chest_boat $($x0 + 7).5 200 $($z0 + 12).5 {$diamonds}" -Pattern 'Summoned' | Out-Null
         Invoke-SmokeRcon -Command "summon minecraft:chest_minecart $($x0 + 2).5 200 $($z0 + 12).5 {$($diamonds.Replace('diamond', 'emerald'))}" -Pattern 'Summoned' | Out-Null
-        foreach ($type in 'armor_stand', 'tnt_minecart', 'boat', 'vindicator', 'chest_boat', 'chest_minecart') {
+        $offset = Get-SmokeLogOffset
+        Write-SmokeConfig (Get-SmokeCarrierRules -Remove $true)
+        Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 1 rule\b' | Out-Null
+        foreach ($type in 'item_frame', 'armor_stand', 'tnt_minecart', 'boat', 'vindicator', 'chest_boat', 'chest_minecart') {
             Wait-SmokeLog -Offset $offset -Pattern "removed minecraft:$type at minecraft:overworld " | Out-Null
         }
         $items = Get-SmokeGroundItems -From "$x0 199 $z0" -To "$($x0 + 15) 203 $($z0 + 15)"
         if ($items -ne 'items minecraft:diamond=5 minecraft:emerald=5') { throw "With doEntityDrops off, the removed entities dropped '$items', expected only what the chest vehicles held." }
+        Invoke-SmokeRcon -Command 'cqtest mapmarkers' -Pattern '^mapmarkers 0\b' | Out-Null
     } finally {
         Invoke-SmokeRcon -Command 'gamerule doEntityDrops true' -Pattern 'doEntityDrops' | Out-Null
     }
-    Write-Host '  a chest boat, a TNT minecart, an item frame, an armor stand, a villager and a donkey were removed with what they carried on the ground, once each'
-    Write-Host '  seven kinds of entities stayed when their second item, or their only one, threw as it dropped: each item was once on the ground or still on the entity; with doEntityDrops off, a chest boat and a chest minecart dropped their contents alone, and an armor stand, a TNT minecart, a boat and a vindicator nothing'
+    Write-Host '  a chest boat, a TNT minecart, an item frame, an armor stand, a villager and a donkey were removed with what they carried on the ground, once each; a fixed frame dropped nothing, a frame with a drop chance of 0 kept its item off the ground, and the maps of a fixed frame and of a plain one lost their markers'
+    Write-Host '  eight kinds of entities stayed when their second item, or their only one, threw as it dropped: each item was once on the ground or still on the entity; with doEntityDrops off, a chest boat and a chest minecart dropped their contents alone, and an item frame, an armor stand, a TNT minecart, a boat and a vindicator nothing'
 }
 
 function Invoke-SmokeLoadRemoval {
@@ -360,8 +407,7 @@ function Invoke-SmokeLoadRemoval {
     Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 7 rules' | Out-Null
     Invoke-SmokeRcon -Command "forceload add $x $z" -Pattern '^Marked chunk' | Out-Null
     Wait-SmokeLoaded @("$x 200 $z")
-    Invoke-SmokeRcon -Command "kill @e[type=minecraft:cow,x=$x,y=-64,z=$z,dx=16,dy=400,dz=16]" | Out-Null
-    Start-Sleep -Seconds 2
+    Clear-SmokeWildEntities -X $x -Z $z
     for ($i = 0; $i -lt 5; $i++) {
         Invoke-SmokeRcon -Command "summon minecraft:cow $($x + 2 + 2 * $i).5 200 $($z + 8).5 {NoAI:1b}" -Pattern 'Summoned' | Out-Null
     }

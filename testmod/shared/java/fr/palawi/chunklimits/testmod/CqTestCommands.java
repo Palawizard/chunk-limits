@@ -6,6 +6,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -32,15 +33,18 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.horse.TraderLlama;
+import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Pillager;
 import net.minecraft.world.entity.npc.WanderingTraderSpawner;
 import net.minecraft.world.entity.raid.Raid;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.MapItem;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -60,6 +64,8 @@ import net.minecraft.world.phys.Vec3;
  *   <li>{@code trader} has the game's wandering trader spawner bring a trader with its llamas near
  *       a player, trying until its one in ten roll passes, and answers whether the trader is in the
  *       level, its llamas around it, how many of them it leads and the leads lying on the ground;
+ *   <li>{@code framemap <frame>} puts a new map of the place in that item frame, and {@code mapmarkers}
+ *       answers how many markers all these maps show, which is one for each still in its frame;
  *   <li>{@code raid <pos>} has a pillager join a raid at that position as the waves do, on a later
  *       task of the server: what a command adds is always let through.
  * </ul>
@@ -74,6 +80,9 @@ import net.minecraft.world.phys.Vec3;
 public final class CqTestCommands {
     private static final String THROWING_ITEM = "cq-throw";
     private static final String STAYING_TAG = "cq_stay";
+
+    /** The maps of every {@code framemap}. */
+    private static final List<MapItemSavedData> FRAMED_MAPS = new ArrayList<>();
 
     private CqTestCommands() {}
 
@@ -113,9 +122,34 @@ public final class CqTestCommands {
                         .then(Commands.argument("pos", BlockPosArgument.blockPos())
                                 .executes(context -> fakePlace(context, fakePlayer))))
                 .then(Commands.literal("trader").executes(CqTestCommands::trader))
+                .then(Commands.literal("framemap")
+                        .then(Commands.argument("frame", EntityArgument.entity())
+                                .executes(CqTestCommands::frameMap)))
+                .then(Commands.literal("mapmarkers").executes(CqTestCommands::mapMarkers))
                 .then(Commands.literal("raid")
                         .then(Commands.argument("pos", BlockPosArgument.blockPos())
                                 .executes(CqTestCommands::raid))));
+    }
+
+    private static int frameMap(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        if (!(EntityArgument.getEntity(context, "frame") instanceof ItemFrame frame)) {
+            return answer(context, "framemap needs an item frame");
+        }
+        BlockPos pos = frame.blockPosition();
+        ItemStack map = MapItem.create(frame.level(), pos.getX(), pos.getZ(), (byte) 0, true, false);
+        FRAMED_MAPS.add(MapItem.getSavedData(map, frame.level()));
+        frame.setItem(map);
+        return answer(context, "framemap set");
+    }
+
+    private static int mapMarkers(CommandContext<CommandSourceStack> context) {
+        int count = 0;
+        for (MapItemSavedData map : FRAMED_MAPS) {
+            for (Object ignored : map.getDecorations()) {
+                count++;
+            }
+        }
+        return answer(context, "mapmarkers " + count);
     }
 
     private static int raid(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {

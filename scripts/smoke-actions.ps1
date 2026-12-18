@@ -91,7 +91,8 @@ function Invoke-SmokeDenials {
     Invoke-SmokeRcon -Command "fill $x0 199 $z0 $($x0 + 15) 199 $($z0 + 15) minecraft:stone" -Pattern 'Successfully filled|No blocks were filled' | Out-Null
     Invoke-SmokeRcon -Command "fill $x0 200 $z0 $($x0 + 15) 210 $($z0 + 15) minecraft:air" -Pattern 'Successfully filled|No blocks were filled' | Out-Null
     Invoke-SmokeRcon -Command "kill @e[type=!minecraft:player,x=$x0,y=190,z=$z0,dx=16,dy=40,dz=16]" | Out-Null
-    Clear-SmokeWildCows -X $x0 -Z $z0
+    Clear-SmokeWildEntities -X $x0 -Z $z0 -Types 'minecraft:cow', 'minecraft:frog', 'minecraft:witch', 'minecraft:iron_golem', 'minecraft:cod', 'minecraft:drowned',
+        'minecraft:zombified_piglin', 'minecraft:pillager'
     Write-SmokeConfig $denyRules
     Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 11 rules' | Out-Null
 
@@ -397,11 +398,12 @@ function Invoke-SmokeDenialSources {
 }
 
 function Invoke-SmokeVillage {
-    # A village the world has not generated yet: world generation adds its villagers as new mobs,
-    # and none of them is refused with a limit of 0.
+    # A village the world has not generated yet, so looked for far from the spawn and from the two
+    # clients: world generation adds its villagers as new mobs, and none of them is refused with a
+    # limit of 0.
     Write-SmokeConfig $sourceRules
     Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern "^\[Chunk Limits\] Config reloaded: $sourceRuleCount rules" | Out-Null
-    $found = Invoke-SmokeRcon -Command 'locate structure #minecraft:village' -Pattern 'nearest|Could not find'
+    $found = Invoke-SmokeRcon -Command 'execute positioned -5000 64 -5000 run locate structure #minecraft:village' -Pattern 'nearest|Could not find'
     $at = [regex]::Match($found, 'at \[(-?\d+), ~, (-?\d+)\]')
     if (-not $at.Success) { throw "No village found: $found" }
     $vx = [int]$at.Groups[1].Value
