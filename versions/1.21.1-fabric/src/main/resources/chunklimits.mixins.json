@@ -10,6 +10,7 @@
     "BlockItemMixin",
     "CarvedPumpkinBlockMixin",
     "CommandExecutionMixin",
+    "CommandSourceStackAccessor",
     "CommandsMixin",
     "DoubleHighBlockItemMixin",
     "EntityMixin",

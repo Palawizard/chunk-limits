@@ -17,6 +17,7 @@ import fr.palawi.chunklimits.core.count.TopChunks;
 import fr.palawi.chunklimits.core.incident.Incident;
 import fr.palawi.chunklimits.core.incident.TeleportSpot;
 import fr.palawi.chunklimits.core.rules.Rule;
+import fr.palawi.chunklimits.mixin.CommandSourceStackAccessor;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.commands.CommandSourceStack;
@@ -24,9 +25,9 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.rcon.RconConsoleSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -36,9 +37,6 @@ import net.minecraft.world.level.block.state.BlockState;
  * loader's check, any other source through the node's op level.
  */
 public final class LimitCommands {
-    /** The name the game gives the source of the RCON commands. */
-    private static final String RCON = "Rcon";
-
     private LimitCommands() {}
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
@@ -332,18 +330,13 @@ public final class LimitCommands {
 
     private static void send(CommandContext<CommandSourceStack> context, List<AlertLine> lines) {
         CommandSourceStack source = context.getSource();
-        if (source.getEntity() == null && RCON.equals(source.getTextName())) {
-            // The game sticks the messages of an RCON answer together; Forge and NeoForge separate them.
-            MutableComponent answer = Component.empty();
-            for (AlertLine line : lines) {
-                answer.append(answer.getSiblings().isEmpty() ? "" : "\n").append(Game.component(line));
-            }
-            source.sendSuccess(() -> answer, false);
-            return;
-        }
+        // The game sticks the messages of an RCON answer together; Forge and NeoForge end each with a line break.
+        boolean stuck = BandInfo.LOADER.equals("fabric")
+                && ((CommandSourceStackAccessor) source).chunklimits$source() instanceof RconConsoleSource;
         for (AlertLine line : lines) {
             Component component = Game.component(line);
-            source.sendSuccess(() -> component, false);
+            Component message = stuck ? Component.empty().append(component).append("\n") : component;
+            source.sendSuccess(() -> message, false);
         }
     }
 }
