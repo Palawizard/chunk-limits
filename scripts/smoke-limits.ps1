@@ -50,6 +50,27 @@ function Write-SmokeConfig {
     [System.IO.File]::WriteAllText((Get-SmokeConfigPath), $Text)
 }
 
+function Set-SmokeConfig {
+    # Writes the config and reloads it: the answer must give the number of its rules, then $Then, a
+    # pattern for the end of the line. Returns the answer.
+    param([string]$Text, [string]$Then = '')
+    Write-SmokeConfig $Text
+    $count = @(($Text | ConvertFrom-Json).rules).Count
+    $rules = if ($count -eq 1) { '1 rule' } else { "$count rules" }
+    return Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern "^\[Chunk Limits\] Config reloaded: $rules\b$Then"
+}
+
+function New-SmokeDatapack {
+    # Writes a datapack with one file under data/chunklimits_smoke; the game's reload enables a new pack.
+    param([string]$Name, [string]$File, [string]$Text)
+    $pack = Join-Path $serverDir "smokeworld/datapacks/$Name"
+    $path = Join-Path $pack "data/chunklimits_smoke/$File"
+    New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force | Out-Null
+    [System.IO.File]::WriteAllText((Join-Path $pack 'pack.mcmeta'), "{`"pack`": {`"pack_format`": $($versionSettings.DataPackFormat), `"description`": `"$Name`"}}")
+    [System.IO.File]::WriteAllText($path, $Text)
+    Invoke-SmokeRcon -Command 'reload' -Pattern 'Reloading' | Out-Null
+}
+
 function Get-SmokeLogOffset {
     return (Get-ServerLogText $serverDir).Length
 }
@@ -253,10 +274,9 @@ function Invoke-SmokeReloadedRules {
     foreach ($dx in 0, 2, 4) {
         Invoke-SmokeRcon -Command "summon minecraft:cow $(4020 + $dx).5 201 4020.5 {NoAI:1b,Tags:[`"cq_kept`"]}" -Pattern 'Summoned' | Out-Null
     }
-    Write-SmokeConfig $smokeRules
     $offset = Get-SmokeLogOffset
     $debugOffset = (Get-SmokeDebugLogText).Length
-    Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 4 rules' | Out-Null
+    Set-SmokeConfig $smokeRules | Out-Null
     $keptCows = [int](Wait-SmokeLog -Offset $offset -Pattern '\[Chunk Limits\] #(\d+) cows 3/2 at minecraft:overworld 402[024] 201 4020, chunk 251 251').Groups[1].Value
     Invoke-SmokeRcon -Command 'kill @e[tag=cq_kept,limit=1]' -Pattern 'Killed' | Out-Null
     Wait-SmokeCount -X 4020 -Z 4020 -Rule 'cows' -Count 2
@@ -432,9 +452,10 @@ function Invoke-SmokeBrokenConfig {
     # A block id in an entity rule and the reverse match nothing either; the two real tags must not be named.
     $typos = '{"rules": [{"name": "hoppers", "kind": "blocks", "targets": ["minecraft:hoppers", "#minecraft:beds", "minecraft:cow", "#chunklimits_smoke:farm"], "limit": 4}, {"name": "cows", "kind": "entities", "targets": ["#minecraft:cowz", "#minecraft:skeletons"], "limit": 2}]}'
     Write-SmokeConfig $broken
-    Invoke-Server -JavaExe $JavaExe -LaunchArgs $LaunchArgs -Boot 'boot 2: broken config' `
-        -ExpectedModError 'config error, defaults in use|reload failed, previous config kept|targets? match(es)? nothing' -WhileRunning {
+    Invoke-Server -JavaExe $JavaExe -LaunchArgs $LaunchArgs -Boot 'boot 2: broken config' -WhileRunning {
+        Add-SmokeExpectedError '/ERROR\].*config error, defaults in use'
         Invoke-SmokeRcon -Command 'chunklimits status' -Pattern '^\[Chunk Limits\] Chunk Limits [^,]+, config error, defaults in use: .*rules must be a list of rules' | Out-Null
+        Add-SmokeExpectedError '/ERROR\].*reload failed, previous config kept'
         $offset = Get-SmokeLogOffset
         Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config error, previous config kept: ' | Out-Null
         Wait-SmokeLog -Offset $offset -Pattern 'reload failed, previous config kept: .*rules must be a list of rules' | Out-Null
@@ -443,20 +464,15 @@ function Invoke-SmokeBrokenConfig {
         if ($after -ne $broken) { throw "The broken config file was changed: $after" }
         Write-Host '  a broken config file left the defaults in use, said so in status, and reload kept them, said so too and left the file as it was'
 
-        Write-SmokeConfig $typos
         $unknown = '4 targets match nothing: hoppers minecraft:hoppers, hoppers minecraft:cow, hoppers #chunklimits_smoke:farm, cows #minecraft:cowz'
-        Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern "^\[Chunk Limits\] Config reloaded: 2 rules\s*$unknown" | Out-Null
+        Add-SmokeExpectedError '/WARN\].*targets? match(es)? nothing'
+        Set-SmokeConfig $typos -Then "\s*$unknown" | Out-Null
         Invoke-SmokeRcon -Command 'chunklimits status' -Pattern "config ok; $unknown" | Out-Null
         Write-Host '  reload and status named the ids and tags the game does not know, and only those'
 
-        # A datapack that defines the missing tag; /reload enables a pack it finds.
-        $pack = Join-Path $serverDir 'smokeworld/datapacks/chunklimits_smoke'
-        $tags = Join-Path $pack "data/chunklimits_smoke/tags/$($versionSettings.BlockTagFolder)"
-        New-Item -ItemType Directory -Path $tags -Force | Out-Null
-        [System.IO.File]::WriteAllText((Join-Path $pack 'pack.mcmeta'), "{`"pack`": {`"pack_format`": $($versionSettings.DataPackFormat), `"description`": `"smoke tags`"}}")
-        [System.IO.File]::WriteAllText((Join-Path $tags 'farm.json'), '{"values": ["minecraft:hopper"]}')
+        # A datapack that defines the missing tag.
         $offset = Get-SmokeLogOffset
-        Invoke-SmokeRcon -Command 'reload' -Pattern 'Reloading' | Out-Null
+        New-SmokeDatapack -Name 'chunklimits_smoke' -File "tags/$($versionSettings.BlockTagFolder)/farm.json" -Text '{"values": ["minecraft:hopper"]}'
         $left = '3 targets match nothing: hoppers minecraft:hoppers, hoppers minecraft:cow, cows #minecraft:cowz'
         Wait-SmokeLog -Offset $offset -Pattern $left | Out-Null
         Invoke-SmokeRcon -Command 'chunklimits status' -Pattern "config ok; $left" | Out-Null

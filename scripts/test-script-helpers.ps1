@@ -172,6 +172,9 @@ try {
     Test-OneProblem @{ ExpectedModError = 'config error, defaults in use' } "*did not log the expected error 'config error, defaults in use'*" `
         'Get-SmokeVerdict fails a boot that did not log the error it expects'
 
+    Test-OneProblem @{ Log = "$bootLog$stamp $configError"; ExpectedModError = 'config error, defaults in use', 'reload failed' } "*did not log the expected error 'reload failed'*" `
+        'Get-SmokeVerdict fails a boot that logged only one of the two errors it expects'
+
     $otherFrame = "`tat net.minecraft.server.level.ServerLevel.tick(ServerLevel.java:300)"
     $crash = "[Server thread/ERROR] [minecraft/MinecraftServer]: Encountered an unexpected exception"
     Test-OneProblem @{ Log = "$bootLog$stamp $crash`n$otherFrame" } "*the server crashed: *$(Get-LikeLiteral $crash)" 'Get-SmokeVerdict fails a server that crashed outside the mod, saved the world and exited with code 0'

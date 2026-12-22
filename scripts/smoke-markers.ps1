@@ -66,13 +66,11 @@ function Invoke-SmokeMarkers {
     $x = 4400
     $z = 3840
     # No rule on cows until the wild ones are gone: an incident they opened would still be open.
-    Write-SmokeConfig (Get-SmokeCarrierRules -Remove $false)
-    Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 1 rule\b' | Out-Null
+    Set-SmokeConfig (Get-SmokeCarrierRules -Remove $false) | Out-Null
     Invoke-SmokeRcon -Command "forceload add $x $z" -Pattern '^Marked chunk' | Out-Null
     Wait-SmokeLoaded @("$x 200 $z")
     Clear-SmokeWildEntities -X $x -Z $z
-    Write-SmokeConfig (Get-SmokeMarkerRules -Lifetime 3)
-    Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 2 rules' | Out-Null
+    Set-SmokeConfig (Get-SmokeMarkerRules -Lifetime 3) | Out-Null
     $offset = Get-SmokeLogOffset
     Invoke-SmokeRcon -Command "fill $x 199 $z $($x + 15) 199 $($z + 15) minecraft:stone" -Pattern 'Successfully filled|No blocks were filled' | Out-Null
     for ($i = 0; $i -lt 5; $i++) {
@@ -109,8 +107,7 @@ function Invoke-SmokeMarkers {
 
     # Entities: a box at three of the cows; a new show replaces them, and show off removes it. The
     # lifetime of 60 s keeps their expiry out of these checks.
-    Write-SmokeConfig (Get-SmokeMarkerRules -Lifetime 60)
-    Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 2 rules' | Out-Null
+    Set-SmokeConfig (Get-SmokeMarkerRules -Lifetime 60) | Out-Null
     $botOffset = (Get-JoinBotLog $serverDir 'StaffBot').Length
     Send-SmokeBotRun -Name 'StaffBot' -Command "chunklimits show $cows"
     $cowMarkers = Wait-SmokeMarkers -Answer "Showing 3 of 5 cows of incident #$cows for 60 s [Hide]" -Offset $botOffset -Box $box -Label $label -Boxes 3

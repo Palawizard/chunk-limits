@@ -86,10 +86,11 @@ function Get-SmokeVerdict {
         [int]$TimeoutMinutes,
         [string]$StdoutPath,
         [string]$StderrPath,
-        # A pattern for the mod's error lines this boot expects (a scenario that checks an error):
-        # at least one must be logged, and those are not counted as problems. Null for none.
-        [string]$ExpectedModError
+        # Patterns for the error lines this boot expects (the scenarios that check an error): each
+        # must be logged, and none of their lines counts as a problem. Empty for none.
+        [string[]]$ExpectedModError
     )
+    $expected = @($ExpectedModError | Where-Object { $_ }) -join '|'
     $nl = [Environment]::NewLine
     $problems = New-Object System.Collections.Generic.List[string]
     $loadedLine = $null
@@ -124,11 +125,11 @@ function Get-SmokeVerdict {
         # Mixin messages about the mod's mixin config or refmap.
         $modPattern = "/(WARN|ERROR)\].*(\[$ModId/|mod:$ModId|$ModId\.(mixins|refmap)\.json)"
         $modProblem = @($lines | Where-Object {
-                $_ -match $modPattern -and -not ($ExpectedModError -and $_ -match $ExpectedModError)
+                $_ -match $modPattern -and -not ($expected -and $_ -match $expected)
             }) | Select-Object -First 1
         if ($modProblem) { $problems.Add("it logged a warning or an error about the mod: $($modProblem.Trim())") }
-        if ($ExpectedModError -and -not @($lines | Where-Object { $_ -match $modPattern -and $_ -match $ExpectedModError })) {
-            $problems.Add("the mod did not log the expected error '$ExpectedModError'.")
+        foreach ($pattern in @($ExpectedModError | Where-Object { $_ })) {
+            if (-not @($lines -match $pattern)) { $problems.Add("the server did not log the expected error '$pattern'.") }
         }
         # A stack trace that goes through the mod, whatever logger wrote it: the mod's package, or a
         # method its mixins added to a game class (handler$abc000$<modId>$name). The trace of an
@@ -136,7 +137,7 @@ function Get-SmokeVerdict {
         $expectedTrace = $false
         foreach ($line in $lines) {
             if ($line -match '/(TRACE|DEBUG|INFO|WARN|ERROR|FATAL)\]') {
-                $expectedTrace = $ExpectedModError -and $line -match $ExpectedModError
+                $expectedTrace = $expected -and $line -match $expected
             } elseif (-not $expectedTrace -and $line -match "^\s+at .*[.`$]$ModId[.`$]") {
                 $problems.Add("it logged an exception thrown through the mod: $($line.Trim())")
                 break

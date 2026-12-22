@@ -78,8 +78,7 @@ function Invoke-SmokeRemovals {
     Invoke-SmokeRcon -Command "fill $($from[0]) 200 $($from[1]) $($to[0]) 210 $($to[1]) minecraft:air" -Pattern 'Successfully filled|No blocks were filled' | Out-Null
     Invoke-SmokeRcon -Command "kill @e[type=!minecraft:player,x=$($from[0]),y=190,z=$($from[1]),dx=24,dy=40,dz=24]" | Out-Null
     Clear-SmokeWildEntities -X $x0 -Z $z0 -Types 'minecraft:cow', 'minecraft:chest_minecart', 'minecraft:zombie'
-    Write-SmokeConfig (Get-SmokeRemovalRules -Remove $false)
-    Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 7 rules' | Out-Null
+    Set-SmokeConfig (Get-SmokeRemovalRules -Remove $false) | Out-Null
 
     # 32 hoppers and 32 glass blocks on the ground, far from the 8 of each placed one block higher,
     # whose drops would otherwise fall into a hopper.
@@ -128,11 +127,11 @@ function Invoke-SmokeRemovals {
     Invoke-SmokeRcon -Command 'tag StaffBot remove cq_stay' -Pattern 'Removed tag' | Out-Null
     Write-Host '  a tp to another dimension that another mod cancels was answered as refused'
 
+    Add-SmokeExpectedError '/WARN\].*could not break minecraft:water at minecraft:the_end '
     $offset = Get-SmokeLogOffset
     $removalOffset = $offset
     $staffOffset = (Get-JoinBotLog $serverDir 'StaffBot').Length
-    Write-SmokeConfig (Get-SmokeRemovalRules -Remove $true)
-    Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 7 rules' | Out-Null
+    Set-SmokeConfig (Get-SmokeRemovalRules -Remove $true) | Out-Null
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'hoppers' -Count 32
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'glass' -Count 32
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'cows' -Count 30
@@ -170,8 +169,7 @@ function Invoke-SmokeRemovals {
     # Named after the reload's recount, with the next recount an hour away: the 3 cows at the front
     # of the order still count, and 3 more put the chunk over. The pass meets the named ones first
     # and takes them out of the count, which ends the excess without removing a cow.
-    Write-SmokeConfig (Get-SmokeRemovalRules -Remove $true -Recount 3600)
-    Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 7 rules' | Out-Null
+    Set-SmokeConfig (Get-SmokeRemovalRules -Remove $true -Recount 3600) | Out-Null
     $offset = Get-SmokeLogOffset
     for ($i = 1; $i -le 3; $i++) {
         Invoke-SmokeRcon -Command "data merge entity 80000000-0000-0000-0000-00010000000$i {CustomName:'`"kept`"'}" -Pattern 'Modified entity data' | Out-Null
@@ -194,7 +192,11 @@ function Invoke-SmokeRemovals {
 
     # Items named cq-throw throw as they drop (the test mod). A zombie holding one throws before it
     # leaves: it stays, tried once. A hopper holding one throws once it is air: it counts as broken,
-    # still drops its own item, and the log says part of what it held may be lost.
+    # still drops its own item, and the log says part of what it held may be lost. Forge and NeoForge
+    # also log the exception where the test mod throws it.
+    Add-SmokeExpectedError "/ERROR\].* zombies: could not remove minecraft:zombie at minecraft:overworld $($x0 + 3) 200 $($z0 + 3): an error was thrown"
+    Add-SmokeExpectedError "/ERROR\].* hoppers: broke minecraft:hopper at minecraft:overworld $($x0 + 13) 201 $($z0 + 13), .*but an error was thrown"
+    if ($Loader -ne 'fabric') { Add-SmokeExpectedError '/EVENTBUS\]: Exception caught during firing event: The test item cq-throw was dropped$' }
     $offset = Get-SmokeLogOffset
     Invoke-SmokeRcon -Command "kill @e[type=minecraft:item,x=$($x0 + 12),y=199,z=$($z0 + 12),dx=2,dy=4,dz=2]" | Out-Null
     Invoke-SmokeRcon -Command "summon minecraft:zombie $($x0 + 3).5 200 $($z0 + 3).5 {NoAI:1b,HandItems:[$(Get-SmokeItemNbt $versionSettings 'minecraft:stick' -Name 'cq-throw'),{}],HandDropChances:[2.0f,0.0f],ArmorItems:[{},{},{},$(Get-SmokeItemNbt $versionSettings 'minecraft:leather_helmet')],ArmorDropChances:[0.0f,0.0f,0.0f,0.0f]}" -Pattern 'Summoned' | Out-Null
@@ -268,8 +270,7 @@ function Invoke-SmokeCarrierRemovals {
     Invoke-SmokeRcon -Command "fill $x0 200 $z0 $($x0 + 15) 210 $($z0 + 15) minecraft:air" -Pattern 'Successfully filled|No blocks were filled' | Out-Null
     Invoke-SmokeRcon -Command "kill @e[type=!minecraft:player,x=$x0,y=190,z=$z0,dx=16,dy=40,dz=16]" | Out-Null
     Clear-SmokeWildEntities -X $x0 -Z $z0 -Types $smokeCarrierTypes
-    Write-SmokeConfig (Get-SmokeCarrierRules -Remove $false)
-    Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 1 rule\b' | Out-Null
+    Set-SmokeConfig (Get-SmokeCarrierRules -Remove $false) | Out-Null
 
     $helmet = Get-SmokeItemNbt $versionSettings 'minecraft:iron_helmet'
     $sword = Get-SmokeItemNbt $versionSettings 'minecraft:iron_sword'
@@ -317,8 +318,7 @@ function Invoke-SmokeCarrierRemovals {
     Add-SmokeFramedMaps @("$($x0 + 2) $($z0 + 8)", "$($x0 + 13) $($z0 + 8)")
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'carriers' -Count $carriers.Count
     $offset = Get-SmokeLogOffset
-    Write-SmokeConfig (Get-SmokeCarrierRules -Remove $true)
-    Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 1 rule\b' | Out-Null
+    Set-SmokeConfig (Get-SmokeCarrierRules -Remove $true) | Out-Null
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'carriers' -Count 0
     $log = (Get-ServerLogText $serverDir).Substring($offset)
     foreach ($carrier in $carriers) {
@@ -338,6 +338,7 @@ function Invoke-SmokeCarrierRemovals {
     Invoke-SmokeRcon -Command "fill $x0 205 $($z0 + 1) $($x0 + 15) 205 $($z0 + 10) minecraft:air" -Pattern 'Successfully filled' | Out-Null
     # The second item of each throws as it drops: the first one is on the ground and no longer on the
     # entity, which stays with the other two.
+    Add-SmokeExpectedError '/ERROR\].* carriers: could not remove minecraft:\w+ at minecraft:overworld 42[45]\d 200 40[01]\d: an error was thrown'
     $offset = Get-SmokeLogOffset
     $throwing = Get-SmokeItemNbt $versionSettings 'minecraft:stick' -Name 'cq-throw'
     $bread = Get-SmokeItemNbt $versionSettings 'minecraft:bread'
@@ -389,8 +390,7 @@ function Invoke-SmokeCarrierRemovals {
     # The contents of a chest boat and of a chest minecart drop whatever doEntityDrops says.
     Invoke-SmokeRcon -Command 'gamerule doEntityDrops false' -Pattern 'doEntityDrops' | Out-Null
     try {
-        Write-SmokeConfig (Get-SmokeCarrierRules -Remove $false)
-        Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 1 rule\b' | Out-Null
+        Set-SmokeConfig (Get-SmokeCarrierRules -Remove $false) | Out-Null
         Invoke-SmokeRcon -Command "summon minecraft:item_frame $($x0 + 13).5 200 $($z0 + 8).5 {$($frames['13 8'])}" -Pattern 'Summoned' | Out-Null
         Add-SmokeFramedMaps "$($x0 + 13) $($z0 + 8)"
         Invoke-SmokeRcon -Command "summon minecraft:armor_stand $($x0 + 7).5 200 $($z0 + 7).5 {ArmorItems:[{},{},{},$helmet]}" -Pattern 'Summoned' | Out-Null
@@ -403,8 +403,7 @@ function Invoke-SmokeCarrierRemovals {
         Invoke-SmokeRcon -Command "summon minecraft:chest_boat $($x0 + 7).5 200 $($z0 + 12).5 {$diamonds}" -Pattern 'Summoned' | Out-Null
         Invoke-SmokeRcon -Command "summon minecraft:chest_minecart $($x0 + 2).5 200 $($z0 + 12).5 {$($diamonds.Replace('diamond', 'emerald'))}" -Pattern 'Summoned' | Out-Null
         $offset = Get-SmokeLogOffset
-        Write-SmokeConfig (Get-SmokeCarrierRules -Remove $true)
-        Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 1 rule\b' | Out-Null
+        Set-SmokeConfig (Get-SmokeCarrierRules -Remove $true) | Out-Null
         # With the position: the limit of 0 also removes the falling blocks of the world generation.
         $removed = @{
             item_frame = @(13, 8); armor_stand = @(7, 7); tnt_minecart = @(2, 3); boat = @(12, 3); vindicator = @(12, 12)
@@ -429,8 +428,7 @@ function Invoke-SmokeLoadRemoval {
     # Chunk 270 240, far from the two clients: only forceload loads it.
     $x = 4320
     $z = 3840
-    Write-SmokeConfig (Get-SmokeRemovalRules -Remove $false -CowLimit 2)
-    Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 7 rules' | Out-Null
+    Set-SmokeConfig (Get-SmokeRemovalRules -Remove $false -CowLimit 2) | Out-Null
     Invoke-SmokeRcon -Command "forceload add $x $z" -Pattern '^Marked chunk' | Out-Null
     Wait-SmokeLoaded @("$x 200 $z")
     Clear-SmokeWildEntities -X $x -Z $z
@@ -448,8 +446,7 @@ function Invoke-SmokeLoadRemoval {
     Invoke-SmokeRcon -Command "forceload remove $x $z" -Pattern '^Unmarked chunk' | Out-Null
     Wait-SmokeCount -X $x -Z $z -Rule 'cows' -Count 0 -Seconds 60
     $offset = Get-SmokeLogOffset
-    Write-SmokeConfig (Get-SmokeRemovalRules -Remove $true -Seconds 3600 -CowLimit 2)
-    Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 7 rules' | Out-Null
+    Set-SmokeConfig (Get-SmokeRemovalRules -Remove $true -Seconds 3600 -CowLimit 2) | Out-Null
     try {
         Invoke-SmokeRcon -Command "forceload add $x $z" -Pattern '^Marked chunk' | Out-Null
         Wait-SmokeLoaded @("$x 200 $z")
