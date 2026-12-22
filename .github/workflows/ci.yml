@@ -184,7 +184,9 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ matrix.artifact }}-${{ hashFiles(format('{0}/*.gradle', matrix.path), format('{0}/gradle.properties', matrix.path), format('{0}/gradle/wrapper/gradle-wrapper.properties', matrix.path), 'versions/shared/band.gradle') }}
+          key: gradle-${{ runner.os }}-${{ matrix.artifact }}-${{ hashFiles(format('{0}/*.gradle', matrix.path), format('{0}/gradle.properties', matrix.path), format('{0}/gradle/wrapper/gradle-wrapper.properties', matrix.path), 'versions/shared/band.gradle', format('versions/shared-{0}/*.gradle', matrix.loader)) }}
+          # After a change to a build file, the band starts from its last cache instead of nothing.
+          restore-keys: gradle-${{ runner.os }}-${{ matrix.artifact }}-
 
       - name: Build
         working-directory: ${{ matrix.path }}
