@@ -4,6 +4,17 @@
   "core": { "path": "core", "gradleJava": 21 },
   "bands": [
     {
+      "id": "26.3",
+      "tier": "A",
+      "compileTarget": "26.3",
+      "bandRange": "[26.3]",
+      "declaredRange": "[26.3]",
+      "java": 25,
+      "loaders": {
+        "fabric": { "path": "versions/26.3-fabric", "artifact": "chunk-limits-26.3-fabric", "gradleJava": 25 }
+      }
+    },
+    {
       "id": "1.20-1.20.1",
       "tier": "A",
       "compileTarget": "1.20.1",
