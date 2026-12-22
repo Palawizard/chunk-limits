@@ -17,7 +17,7 @@ Side: required on the server only. Vanilla clients join.
 | 1.21 to 1.21.4 | 1.21.1 | 1.21.1 | 21 | NeoForge 21.1.x | 0.1.0 |
 | 1.21 to 1.21.4 | 1.21.1 | 1.21.1 | 21 | Fabric loader 0.15.11 or later | 0.2.0 |
 | 1.20 to 1.20.1 | 1.20.1 | 1.20.1 | 17 | Forge 47.x | 0.1.1 |
-| 1.20 to 1.20.1 | 1.20.1 | 1.20.1 | 17 | Fabric loader 0.15.0 or later | 0.2.0 |
+| 1.20 to 1.20.1 | 1.20.1 | 1.20.1 | 17 | Fabric loader 0.16.10 or later | 0.2.0 |
 
 The Fabric JARs do not need Fabric API. 26.x up to the latest release, then the versions from 1.20.2 to 1.21.11, are planned before 1.0.0 (ADR-003 and ADR-006 in [DECISIONS.md](DECISIONS.md)).
 
