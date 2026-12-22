@@ -34,6 +34,12 @@ function Invoke-SmokeRcon {
     return $answer
 }
 
+function Set-SmokeGameRule {
+    param([string]$Rule, [ValidateSet('true', 'false')][string]$Value)
+    $name = Get-SmokeGameRule $versionSettings $Rule
+    Invoke-SmokeRcon -Command "gamerule $name $Value" -Pattern "$name.* is now set to:? $Value$" | Out-Null
+}
+
 function Add-SmokeExpectedError {
     # Declares an error the scene causes on purpose, a pattern of its whole log line: Get-SmokeVerdict
     # wants it in the log of this boot and does not count it as a problem.
@@ -122,7 +128,12 @@ function Invoke-SmokeHarness {
     $hopperItem = Get-SmokeProtocolId -Kind item -Id 'minecraft:hopper'
     $displayType = Get-SmokeProtocolId -Kind entity -Id 'minecraft:block_display'
 
-    $message = '{"text":"Harness ","extra":[{"text":"[Run]","clickEvent":{"action":"run_command","value":"/cqtest"},"hoverEvent":{"action":"show_text","contents":"Hover text"}}]}'
+    $events = if ($versionSettings.Nbt1215) {
+        '"click_event":{"action":"run_command","command":"/cqtest"},"hover_event":{"action":"show_text","value":"Hover text"}'
+    } else {
+        '"clickEvent":{"action":"run_command","value":"/cqtest"},"hoverEvent":{"action":"show_text","contents":"Hover text"}'
+    }
+    $message = "{`"text`":`"Harness `",`"extra`":[{`"text`":`"[Run]`",$events}]}"
     Invoke-SmokeRcon -Command "tellraw $Name $message" -Pattern '^$' | Out-Null
     Wait-JoinBotLog -Pattern 'chat: Harness \[Run\]'
     Wait-JoinBotLog -Pattern 'chat click: run_command /cqtest'
@@ -213,17 +224,28 @@ function Invoke-SmokeWorldHooks {
     Wait-SmokeHook 'entity-remove:killed'
 
     Invoke-SmokeRcon -Command 'setblock 4016 200 4016 minecraft:dispenser[facing=up]' -Pattern 'Changed the block' | Out-Null
-    Invoke-SmokeRcon -Command 'item replace block 4016 200 4016 container.0 with minecraft:shulker_box' -Pattern '^Replaced a slot' | Out-Null
+    Invoke-SmokeRcon -Command 'item replace block 4016 200 4016 container.0 with minecraft:shulker_box' -Pattern '^Replaced (a|1) slot' | Out-Null
     Invoke-SmokeRcon -Command 'setblock 4017 200 4016 minecraft:redstone_block' -Pattern 'Changed the block' | Out-Null
     Wait-SmokeHook 'block-item-place:no-player'
 
     Invoke-SmokeRcon -Command 'summon minecraft:cow 4020 201 4020 {NoAI:1b,PersistenceRequired:1b}' -Pattern 'Summoned' | Out-Null
-    Invoke-SmokeRcon -Command "forceload remove $area" -Pattern '^Unmarked .+ chunks' | Out-Null
-    Wait-SmokeHook 'chunk-unload'
-    Wait-SmokeHook 'entity-remove:unloaded_to_chunk'
-    Invoke-SmokeRcon -Command "forceload add $area" -Pattern '^Marked .+ chunks' | Out-Null
-    Wait-SmokeLoaded $areaBlocks
-    Wait-SmokeHook 'entity-add:disk'
+    # A hook is logged once, and the chunks around the client that left may have unloaded already: the
+    # log does not say when this area has. The cow only comes from disk once it has, so try again with
+    # more time.
+    for ($attempt = 1; $true; $attempt++) {
+        Invoke-SmokeRcon -Command "forceload remove $area" -Pattern '^Unmarked .+ chunks' | Out-Null
+        Wait-SmokeHook 'chunk-unload'
+        Wait-SmokeHook 'entity-remove:unloaded_to_chunk'
+        Start-Sleep -Seconds (5 * ($attempt - 1))
+        Invoke-SmokeRcon -Command "forceload add $area" -Pattern '^Marked .+ chunks' | Out-Null
+        Wait-SmokeLoaded $areaBlocks
+        try {
+            Wait-SmokeHook 'entity-add:disk' -Seconds 5
+            break
+        } catch {
+            if ($attempt -eq 4) { throw }
+        }
+    }
 }
 
 function Invoke-SmokeScenarios {

@@ -22,6 +22,7 @@ param(
 
 . (Join-Path $PSScriptRoot 'common.ps1')
 . (Join-Path $PSScriptRoot 'smoke-helpers.ps1')
+. (Join-Path $PSScriptRoot 'smoke-versions.ps1')
 
 $band = (Get-VersionMatrix).bands | Where-Object { $_.id -eq $BandId } | Select-Object -First 1
 if (-not $band) { throw "Unknown band '$BandId'." }
@@ -122,6 +123,9 @@ function Write-ServerConfig {
         'level-name=smokeworld'
         # Only this machine can join the offline-mode server or reach RCON, whose password is public.
         'server-ip=127.0.0.1'
+        # 26.3 turns the whitelist on in a new server, and 1.21.2 pauses a server without players.
+        'white-list=false'
+        'pause-when-empty-seconds=0'
         # The join client stands in the air after a teleport; without this the server kicks it.
         'allow-flight=true'
     ) + @(Get-SmokeServerProperties))
@@ -235,7 +239,8 @@ function Invoke-Server {
     if ($process.HasExited) { $exitCode = $process.ExitCode }
     $verdict = Get-SmokeVerdict -Log $log -ModId $modId -ExpectedLine $expectedLine -Started $started `
         -StopSent $stopSent -Killed $killed -ExitCode $exitCode -LastRconError $lastRconError `
-        -TimeoutMinutes $TimeoutMinutes -StdoutPath $stdout -StderrPath $stderr -ExpectedModError $script:expectedErrors.ToArray()
+        -TimeoutMinutes $TimeoutMinutes -StdoutPath $stdout -StderrPath $stderr -ExpectedModError $script:expectedErrors.ToArray() `
+        -SavedPattern $versionSettings.SavedPattern
     foreach ($problem in $verdict.Problems) { $problems.Add($problem) }
     if ($problems.Count -gt 0) {
         $nl = [Environment]::NewLine

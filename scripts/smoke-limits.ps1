@@ -67,7 +67,7 @@ function New-SmokeDatapack {
     $pack = Join-Path $serverDir "smokeworld/datapacks/$Name"
     $path = Join-Path $pack "data/chunklimits_smoke/$File"
     New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force | Out-Null
-    [System.IO.File]::WriteAllText((Join-Path $pack 'pack.mcmeta'), "{`"pack`": {`"pack_format`": $($versionSettings.DataPackFormat), `"description`": `"$Name`"}}")
+    [System.IO.File]::WriteAllText((Join-Path $pack 'pack.mcmeta'), (Get-SmokePackMeta $versionSettings $Name))
     [System.IO.File]::WriteAllText($path, $Text)
     Invoke-SmokeRcon -Command 'reload' -Pattern 'Reloading' | Out-Null
 }
@@ -149,13 +149,14 @@ function Assert-SmokeAlertCount {
 }
 
 function Wait-SmokeSleep {
-    # A player has SleepingX in its data only while it lies in a bed. $Retry runs before each look.
+    # A player has this tag in its data only while it lies in a bed. $Retry runs before each look.
     param([bool]$Asleep, [string]$What, [scriptblock]$Retry = {})
+    $tag = if ($versionSettings.Nbt1215) { 'sleeping_pos' } else { 'SleepingX' }
     $deadline = (Get-Date).AddSeconds(15)
     while ($true) {
         & $Retry
         Start-Sleep -Milliseconds 500
-        if (((Invoke-SmokeRcon -Command 'data get entity StaffBot SleepingX') -match 'has the following entity data') -eq $Asleep) { return }
+        if (((Invoke-SmokeRcon -Command "data get entity StaffBot $tag") -match 'has the following entity data') -eq $Asleep) { return }
         if ((Get-Date) -gt $deadline) { throw "$What after 15 s." }
     }
 }
@@ -167,7 +168,7 @@ function Invoke-SmokeSleepingTeleport {
     param([int]$Id, [int]$X, [int]$Y, [int]$Z)
     $bedX = $X + 1
     $bedY = $Y + 9
-    Invoke-SmokeRcon -Command 'time set midnight' -Pattern 'Set the time' | Out-Null
+    Invoke-SmokeRcon -Command 'time set midnight' -Pattern '^Set ' | Out-Null
     Invoke-SmokeRcon -Command "fill $($X - 1) $($bedY - 1) $($Z - 1) $($X + 2) $($bedY - 1) $($Z + 2) minecraft:stone" -Pattern 'Successfully filled' | Out-Null
     Invoke-SmokeRcon -Command "setblock $bedX $bedY $Z minecraft:red_bed[part=foot,facing=south]" -Pattern 'Changed the block' | Out-Null
     Invoke-SmokeRcon -Command "setblock $bedX $bedY $($Z + 1) minecraft:red_bed[part=head,facing=south]" -Pattern 'Changed the block' | Out-Null
@@ -185,7 +186,7 @@ function Invoke-SmokeSleepingTeleport {
     Start-Sleep -Seconds 1
     Invoke-SmokeRcon -Command 'data get entity StaffBot Pos' -Pattern ([regex]::Escape($at)) | Out-Null
     Invoke-SmokeRcon -Command "fill $($X - 1) $($bedY - 1) $($Z - 1) $($X + 2) $bedY $($Z + 2) minecraft:air" -Pattern 'Successfully filled' | Out-Null
-    Invoke-SmokeRcon -Command 'time set day' -Pattern 'Set the time' | Out-Null
+    Invoke-SmokeRcon -Command 'time set day' -Pattern '^Set ' | Out-Null
     Write-Host '  a staff member asleep in a bed was woken up by tp, and stayed at the incident facing the same way'
 }
 
@@ -349,10 +350,10 @@ function Invoke-SmokeReloadedRules {
     Wait-SmokeCount -X 4072 -Z 4040 -Rule 'cows' -Count 0
     Write-Host '  cows opened an incident, moved across a chunk border and were killed, with the counts following'
 
-    Invoke-SmokeRcon -Command "summon minecraft:cow 4088.5 201 4040.5 {NoAI:1b,CustomName:'`"Daisy`"'}" -Pattern 'Summoned' | Out-Null
+    Invoke-SmokeRcon -Command "summon minecraft:cow 4088.5 201 4040.5 {NoAI:1b,CustomName:$(Get-SmokeTextNbt $versionSettings 'Daisy')}" -Pattern 'Summoned' | Out-Null
     Invoke-SmokeRcon -Command 'summon minecraft:cow 4088.5 201 4044.5 {NoAI:1b,Tags:["cq_rename"]}' -Pattern 'Summoned' | Out-Null
     Wait-SmokeCount -X 4088 -Z 4040 -Rule 'cows' -Count 1
-    Invoke-SmokeRcon -Command "data merge entity @e[tag=cq_rename,limit=1] {CustomName:'`"Rosie`"'}" -Pattern 'Modified entity data' | Out-Null
+    Invoke-SmokeRcon -Command "data merge entity @e[tag=cq_rename,limit=1] {CustomName:$(Get-SmokeTextNbt $versionSettings 'Rosie')}" -Pattern 'Modified entity data' | Out-Null
     Wait-SmokeCount -X 4088 -Z 4040 -Rule 'cows' -Count 0
     Write-Host '  a named cow was not counted, and a cow named after it was counted left the count at the recount'
 
@@ -410,7 +411,7 @@ function Invoke-SmokeReloadedRules {
     }
     Invoke-SmokeRcon -Command 'data merge entity @e[tag=cq_minecart,limit=1] {Command:"chunklimits reload"}' -Pattern 'Modified entity data' | Out-Null
     $deadline = (Get-Date).AddSeconds(10)
-    while (($output = Invoke-SmokeRcon -Command 'data get entity @e[tag=cq_minecart,limit=1] LastOutput') -notmatch '"text":"reload".*command\.context\.here') {
+    while (($output = Invoke-SmokeRcon -Command 'data get entity @e[tag=cq_minecart,limit=1] LastOutput') -notmatch '"?text"?: ?"reload".*command\.context\.here') {
         if ($output -match 'Config reloaded') { throw "A command block minecart (op level 2) reloaded the config: $output" }
         if ((Get-Date) -gt $deadline) { throw "The command block minecart was not refused chunklimits reload in 10 s: $output" }
         Start-Sleep -Milliseconds 500
@@ -433,9 +434,9 @@ function Invoke-SmokeLimits {
         Invoke-SmokeRcon -Command 'deop PlainBot' -Pattern 'Made PlainBot no longer a server operator|Nothing changed' | Out-Null
         # The world has a random seed: no monster may kill an idle client, nor a wild animal spawn in a
         # chunk whose count is checked. The scenarios that need the game rule turn it on for their time.
-        Invoke-SmokeRcon -Command 'gamerule doMobSpawning false' -Pattern 'doMobSpawning' | Out-Null
+        Set-SmokeGameRule doMobSpawning false
         # Rain hurts an enderman, which then teleports away.
-        Invoke-SmokeRcon -Command 'gamerule doWeatherCycle false' -Pattern 'doWeatherCycle' | Out-Null
+        Set-SmokeGameRule doWeatherCycle false
         $starter = Invoke-SmokeStarterRules
         Invoke-SmokeReloadedRules -Starter $starter
         Invoke-SmokeDenials

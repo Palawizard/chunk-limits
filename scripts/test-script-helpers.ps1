@@ -157,6 +157,8 @@ try {
     Test-OneProblem @{ Killed = $true; ExitCode = 137 } '*did not exit within 60 s*' 'Get-SmokeVerdict fails a server killed after the stop command'
     Test-OneProblem @{ ExitCode = 1 } '*exited with code 1 after the stop command*' 'Get-SmokeVerdict fails a non-zero exit code'
     Test-OneProblem @{ Log = $bootLog.Replace('All dimensions are saved', 'Saving chunks') } '*did not finish saving*' 'Get-SmokeVerdict fails a boot that did not save the world'
+    Test-OneProblem @{ SavedPattern = 'RCON Listener halted' } '*did not finish saving*' 'Get-SmokeVerdict looks for the save line of the Minecraft version'
+    Test-OneProblem @{ Log = "$bootLog$stamp [Server thread/ERROR] [minecraft/MinecraftServer]: Exception stopping the server" } '*did not finish saving*' 'Get-SmokeVerdict fails a save that threw'
     $modWarnings = @(
         "[modloading-worker-0/WARN] [chunklimits/]: config file is invalid",
         "[main/ERROR] [net.neoforged.fml.loading.moddiscovery.ModFileParser/]: mod:chunklimits has no pack.mcmeta",

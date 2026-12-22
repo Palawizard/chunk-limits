@@ -1,44 +1,6 @@
-# Helpers dot-sourced by prod-smoke.ps1 after common.ps1: the protocol of each Minecraft version
-# the smoke test joins, server log waits, the verdict of a server boot, a small RCON client and
+# Helpers dot-sourced by prod-smoke.ps1 after common.ps1: server log waits, the verdict of a server boot, a small RCON client and
 # the headless join client from testmod/join-bot. Works on Windows PowerShell 5.1 and on
 # PowerShell 7.
-
-# The scenarios read what differs between versions from here: how items are written in NBT, the
-# folders of block tags and functions and the format of a datapack, /tick freeze (1.20.3) and the
-# trial spawner with its breeze (1.21).
-$minecraftVersions = @{
-    '1.20.1' = @{ Java = 17; Protocol = 763; ItemComponents = $false; BlockTagFolder = 'blocks'; FunctionFolder = 'functions'; DataPackFormat = 15; TickFreeze = $false; TrialSpawner = $false }
-    '1.21.1' = @{ Java = 21; Protocol = 767; ItemComponents = $true; BlockTagFolder = 'block'; FunctionFolder = 'function'; DataPackFormat = 48; TickFreeze = $true; TrialSpawner = $true }
-}
-
-function Get-MinecraftVersionSettings {
-    param([string]$Minecraft)
-    if (-not $minecraftVersions.ContainsKey($Minecraft)) {
-        throw "No smoke settings for Minecraft $Minecraft. Known versions: $($minecraftVersions.Keys -join ', ')."
-    }
-    return $minecraftVersions[$Minecraft]
-}
-
-function Get-SmokeItemNbt {
-    # An item stack as the NBT of this version's commands, in a slot, with a name and with a level 1
-    # enchantment when given.
-    param([hashtable]$Settings, [string]$Id, [int]$Count = 1, [int]$Slot = -1, [string]$Name, [string]$Enchantment)
-    $fields = @("id:`"$Id`"")
-    if ($Slot -ge 0) { $fields = @("Slot:${Slot}b") + $fields }
-    $extra = @()
-    if ($Settings.ItemComponents) {
-        $fields += "count:$Count"
-        if ($Name) { $extra += "`"minecraft:custom_name`":'`"$Name`"'" }
-        if ($Enchantment) { $extra += "`"minecraft:enchantments`":{levels:{`"$Enchantment`":1}}" }
-        if ($extra) { $fields += "components:{$($extra -join ',')}" }
-    } else {
-        $fields += "Count:${Count}b"
-        if ($Name) { $extra += "display:{Name:'`"$Name`"'}" }
-        if ($Enchantment) { $extra += "Enchantments:[{id:`"$Enchantment`",lvl:1s}]" }
-        if ($extra) { $fields += "tag:{$($extra -join ',')}" }
-    }
-    return "{$($fields -join ',')}"
-}
 
 function Read-GrowingText {
     # A log another process writes, as one string: Get-Content -Raw can give two strings while the
@@ -88,7 +50,9 @@ function Get-SmokeVerdict {
         [string]$StderrPath,
         # Patterns for the error lines this boot expects (the scenarios that check an error): each
         # must be logged, and none of their lines counts as a problem. Empty for none.
-        [string[]]$ExpectedModError
+        [string[]]$ExpectedModError,
+        # What the server logs once the world is saved on shutdown.
+        [string]$SavedPattern = 'All dimensions are saved'
     )
     $expected = @($ExpectedModError | Where-Object { $_ }) -join '|'
     $nl = [Environment]::NewLine
@@ -116,7 +80,7 @@ function Get-SmokeVerdict {
         } elseif ($ExitCode -ne 0) {
             $problems.Add("it exited with code $ExitCode after the stop command.")
         }
-        if ($Log -notmatch 'All dimensions are saved') { $problems.Add('it did not finish saving the world on shutdown.') }
+        if ($Log -notmatch $SavedPattern -or $Log -match 'Exception (stopping the server|closing the level)') { $problems.Add('it did not finish saving the world on shutdown.') }
         # The server saves the world and can exit with code 0 after a crash too.
         $crash = $lines | Where-Object { $_ -match 'Encountered an unexpected exception|crash report has been saved to|unable to save this crash report' } | Select-Object -First 1
         if ($crash) { $problems.Add("the server crashed: $($crash.Trim())") }

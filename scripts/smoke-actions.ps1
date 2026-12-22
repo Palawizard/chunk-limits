@@ -101,7 +101,7 @@ function Invoke-SmokeDenials {
     Invoke-SmokeRcon -Command "setblock $($x0 + 1) 200 $($z0 + 1) minecraft:hopper" -Pattern 'Changed the block' | Out-Null
     Invoke-SmokeRcon -Command "setblock $($x0 + 2) 200 $($z0 + 1) minecraft:hopper" -Pattern 'Changed the block' | Out-Null
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'hoppers' -Count 2
-    Invoke-SmokeRcon -Command 'item replace entity PlainBot weapon.mainhand with minecraft:hopper' -Pattern 'Replaced a slot' | Out-Null
+    Invoke-SmokeRcon -Command 'item replace entity PlainBot weapon.mainhand with minecraft:hopper' -Pattern '^Replaced (a|1) slot' | Out-Null
     Send-SmokeBotUse -Name 'PlainBot' -X 4200 -Y 199 -Z 4010
     Wait-SmokeLog -Offset $offset -Pattern "Refused 1 hoppers in $chunk" | Out-Null
     Wait-JoinBotLog -Name 'PlainBot' -Pattern 'actionbar: block\.minecraft\.hopper limit reached in this chunk \(2\)'
@@ -116,7 +116,7 @@ function Invoke-SmokeDenials {
     if ((Get-JoinBotLog $serverDir 'StaffBot') -match 'chat: .*Refused') { throw 'StaffBot got a chat line for a refusal.' }
     Write-Host '  a hopper placed over the limit was refused: kept by the player, air on the server and the client, with the action bar message and one log line'
 
-    Invoke-SmokeRcon -Command 'item replace entity PlainBot weapon.mainhand with minecraft:oak_door' -Pattern 'Replaced a slot' | Out-Null
+    Invoke-SmokeRcon -Command 'item replace entity PlainBot weapon.mainhand with minecraft:oak_door' -Pattern '^Replaced (a|1) slot' | Out-Null
     Send-SmokeBotUse -Name 'PlainBot' -X 4202 -Y 199 -Z 4008
     Wait-SmokeLog -Offset $offset -Pattern "Refused 1 doors in $chunk" | Out-Null
     Assert-SmokeBlock -X 4202 -Y 200 -Z 4008 -Block 'minecraft:air'
@@ -127,7 +127,7 @@ function Invoke-SmokeDenials {
     }
     Write-Host '  a door, two blocks for a limit of one, was refused on the server and the client'
 
-    Invoke-SmokeRcon -Command 'item replace entity PlainBot weapon.mainhand with minecraft:red_bed' -Pattern 'Replaced a slot' | Out-Null
+    Invoke-SmokeRcon -Command 'item replace entity PlainBot weapon.mainhand with minecraft:red_bed' -Pattern '^Replaced (a|1) slot' | Out-Null
     # PlainBot faces south: the head goes one block south of the foot, both in this chunk.
     Send-SmokeBotUse -Name 'PlainBot' -X 4204 -Y 199 -Z 4010
     Wait-SmokeLog -Offset $offset -Pattern "Refused 1 beds in $chunk" | Out-Null
@@ -152,7 +152,7 @@ function Invoke-SmokeDenials {
     Move-SmokeBot -Name 'PlainBot' -Position '4200.5 200.0 4008.5'
     Write-Host '  a bed across a chunk border, one block on each side for a limit of one, was placed'
 
-    Invoke-SmokeRcon -Command 'item replace entity StaffBot weapon.mainhand with minecraft:hopper' -Pattern 'Replaced a slot' | Out-Null
+    Invoke-SmokeRcon -Command 'item replace entity StaffBot weapon.mainhand with minecraft:hopper' -Pattern '^Replaced (a|1) slot' | Out-Null
     Send-SmokeBotUse -Name 'StaffBot' -X 4196 -Y 199 -Z 4006
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'hoppers' -Count 3
     Assert-SmokeBlock -X 4196 -Y 200 -Z 4006 -Block 'minecraft:hopper'
@@ -167,10 +167,10 @@ function Invoke-SmokeDenials {
     Write-Host '  a fake player, as a machine of another mod, placed a hopper over the limit'
 
     foreach ($dx in 0, 2, 4) {
-        Invoke-SmokeRcon -Command "summon minecraft:cow $(4194 + $dx).5 200 4013.5 {NoAI:1b}" -Pattern 'Summoned' | Out-Null
+        Invoke-SmokeRcon -Command "summon minecraft:cow $(4194 + $dx).5 200 4013.5 {NoAI:1b,Tags:[`"cq_still`"]}" -Pattern 'Summoned' | Out-Null
     }
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'cows' -Count 3
-    Invoke-SmokeRcon -Command 'item replace entity PlainBot weapon.mainhand with minecraft:cow_spawn_egg' -Pattern 'Replaced a slot' | Out-Null
+    Invoke-SmokeRcon -Command 'item replace entity PlainBot weapon.mainhand with minecraft:cow_spawn_egg' -Pattern '^Replaced (a|1) slot' | Out-Null
     Send-SmokeBotUse -Name 'PlainBot' -X 4201 -Y 199 -Z 4010
     Wait-SmokeLog -Offset $offset -Pattern "Refused 1 cows in $chunk" | Out-Null
     Assert-SmokeHolds -Name 'PlainBot' -Item 'minecraft:cow_spawn_egg' -Count 1
@@ -201,7 +201,7 @@ function Invoke-SmokeDenials {
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'cows' -Count 3
     Write-Host '  a cow summoned by a scheduled datapack function went over the limit'
 
-    # Conversions the game makes without convertTo: the old mob is gone either way.
+    # Conversions, which the game made without convertTo until 1.21.2: the old mob is gone either way.
     $offset = Get-SmokeLogOffset
     Invoke-SmokeRcon -Command 'summon minecraft:mooshroom 4198.5 200 4010.5 {NoAI:1b}' -Pattern 'Summoned' | Out-Null
     Invoke-SmokeRcon -Command "setblock 4198 200 4009 minecraft:dispenser[facing=south]{Items:[$(Get-SmokeItemNbt $versionSettings 'minecraft:shears' -Slot 0)]}" -Pattern 'Changed the block' | Out-Null
@@ -210,9 +210,8 @@ function Invoke-SmokeDenials {
     Invoke-SmokeRcon -Command 'summon minecraft:tadpole 4196.5 200 4009.5 {Age:23999}' -Pattern 'Summoned' | Out-Null
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'frogs' -Count 1
     Invoke-SmokeRcon -Command 'kill @e[type=minecraft:frog]' -Pattern 'Killed' | Out-Null
-    # The cow does not keep the NoAI of the mooshroom: the only cow here without it, which could walk
-    # under a bolt.
-    Invoke-SmokeRcon -Command "kill @e[type=minecraft:cow,x=$x0,y=190,z=$z0,dx=16,dy=40,dz=16,nbt=!{NoAI:1b}]" -Pattern 'Killed' | Out-Null
+    # The cow does not keep the NoAI of the mooshroom before 1.21.2: it could walk under a bolt.
+    Invoke-SmokeRcon -Command "kill @e[type=minecraft:cow,x=$x0,y=190,z=$z0,dx=16,dy=40,dz=16,tag=!cq_still]" -Pattern 'Killed' | Out-Null
     Invoke-SmokeRcon -Command 'fill 4198 200 4009 4198 201 4009 minecraft:air' -Pattern 'Successfully filled' | Out-Null
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'cows' -Count 3
     # Each bolt hits the entities within 3 blocks: none but its mob stands there.
@@ -242,7 +241,10 @@ function Invoke-SmokeDenials {
     Invoke-SmokeRcon -Command "setblock 4203 207 4007 minecraft:dispenser[facing=down]{Items:[$(Get-SmokeItemNbt $versionSettings 'minecraft:cod_bucket' -Slot 0)]}" -Pattern 'Changed the block' | Out-Null
     Invoke-SmokeRcon -Command 'setblock 4203 208 4007 minecraft:redstone_block' -Pattern 'Changed the block' | Out-Null
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'cods' -Count 1
-    Invoke-SmokeRcon -Command 'summon minecraft:zombie 4194.5 200 4009.5 {DrownedConversionTime:1}' -Pattern 'Summoned' | Out-Null
+    # From 26.3 a zombie only turns while its eyes are under water: it stands in a glass box full of it.
+    Invoke-SmokeRcon -Command 'fill 4193 200 4008 4195 203 4010 minecraft:glass hollow' -Pattern 'Successfully filled' | Out-Null
+    Invoke-SmokeRcon -Command 'fill 4194 201 4009 4194 202 4009 minecraft:water' -Pattern 'Successfully filled' | Out-Null
+    Invoke-SmokeRcon -Command 'summon minecraft:zombie 4194.5 201 4009.5 {DrownedConversionTime:1}' -Pattern 'Summoned' | Out-Null
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'drowned' -Count 1
     Invoke-SmokeRcon -Command 'cqtest raid 4194 200 4005' -Pattern '^raid asked$' | Out-Null
     # The server runs that task before the next command.
@@ -253,7 +255,12 @@ function Invoke-SmokeDenials {
         Invoke-SmokeRcon -Command "kill @e[type=minecraft:$type,x=$x0,y=190,z=$z0,dx=16,dy=40,dz=16]" | Out-Null
     }
     Invoke-SmokeRcon -Command 'fill 4202 200 4002 4204 208 4008 minecraft:air' -Pattern 'Successfully filled' | Out-Null
+    Invoke-SmokeRcon -Command 'fill 4193 200 4008 4195 203 4010 minecraft:air' -Pattern 'Successfully filled' | Out-Null
     Write-Host '  an iron golem and a cod from dispensers, a zombie turned drowned and a raider were let through over limits of 0'
+    # The next config closes the incidents still open and says how many: these end on their own first.
+    foreach ($rule in 'frogs', 'piglins', 'witches', 'golems', 'cods', 'drowned', 'pillagers') {
+        Wait-SmokeLog -Pattern "\[Chunk Limits\] #\d+ $rule closed at 0/0 in minecraft:overworld chunk 262 250" | Out-Null
+    }
 }
 
 $sourceRules = @'
@@ -271,6 +278,7 @@ $sourceRules = @'
   ]
 }
 '@
+$sourceRules = $sourceRules.Replace('"minecraft:boat"', "`"minecraft:$(Get-SmokeBoatType $versionSettings)`"")
 # The mod warns about a target the game does not know.
 if (-not $versionSettings.TrialSpawner) { $sourceRules = $sourceRules -replace '(?m)^.*"breezes".*\r?\n', '' }
 
@@ -293,14 +301,14 @@ function Invoke-SmokeTrialSpawner {
     # spawns over the limit of 0 is let through. Breezes never spawn on their own.
     $offset = Get-SmokeLogOffset
     Invoke-SmokeRcon -Command 'fill 4203 200 4003 4207 202 4005 minecraft:air' -Pattern 'Successfully filled|No blocks were filled' | Out-Null
-    Invoke-SmokeRcon -Command 'gamerule doMobSpawning true' -Pattern 'doMobSpawning' | Out-Null
+    Set-SmokeGameRule doMobSpawning true
     $breeze = '{id:"minecraft:breeze",Pos:[4206.5d,200.0d,4004.5d],NoAI:1b}'
     Invoke-SmokeRcon -Command "setblock 4204 200 4004 minecraft:trial_spawner{spawn_data:{entity:$breeze},normal_config:{total_mobs:1.0f,simultaneous_mobs:1.0f}}" -Pattern 'Changed the block' | Out-Null
     try {
         Wait-SmokeCount -X $x0 -Z $z0 -Rule 'breezes' -Count 1 -Seconds 20
     } finally {
         Invoke-SmokeRcon -Command 'setblock 4204 200 4004 minecraft:air' -Pattern 'Changed the block' | Out-Null
-        Invoke-SmokeRcon -Command 'gamerule doMobSpawning false' -Pattern 'doMobSpawning' | Out-Null
+        Set-SmokeGameRule doMobSpawning false
     }
     if ((Get-ServerLogText $serverDir).Substring($offset) -match 'Refused \d+ breezes') { throw 'The mob of a trial spawner was refused.' }
     Invoke-SmokeRcon -Command "kill @e[type=minecraft:breeze,x=$x0,y=190,z=$z0,dx=16,dy=40,dz=16]" -Pattern 'Killed' | Out-Null
@@ -327,7 +335,7 @@ function Invoke-SmokeDenialSources {
 
     # Entities that are not mobs are never refused, even over a limit of 0.
     $offset = Get-SmokeLogOffset
-    Invoke-SmokeRcon -Command 'item replace entity PlainBot weapon.mainhand with minecraft:armor_stand' -Pattern 'Replaced a slot' | Out-Null
+    Invoke-SmokeRcon -Command 'item replace entity PlainBot weapon.mainhand with minecraft:armor_stand' -Pattern '^Replaced (a|1) slot' | Out-Null
     Send-SmokeBotUse -Name 'PlainBot' -X 4201 -Y 199 -Z 4010
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'stands' -Count 1
     $left = Invoke-SmokeRcon -Command 'clear PlainBot minecraft:armor_stand 0'
@@ -365,9 +373,9 @@ function Invoke-SmokeDenialSources {
     # The game's wandering trader spawner, near one of the clients: llamas leashed to a refused
     # trader would drop their leads. Trader and llamas are let through over limits of 0.
     $offset = Get-SmokeLogOffset
-    Invoke-SmokeRcon -Command 'gamerule doMobSpawning true' -Pattern 'doMobSpawning' | Out-Null
+    Set-SmokeGameRule doMobSpawning true
     $answer = Invoke-SmokeRcon -Command 'cqtest trader' -Pattern '^trader '
-    Invoke-SmokeRcon -Command 'gamerule doMobSpawning false' -Pattern 'doMobSpawning' | Out-Null
+    Set-SmokeGameRule doMobSpawning false
     if ($answer -notmatch '^trader at -?\d+ -?\d+ -?\d+ llamas (\d+) led (\d+) leads (\d+)') { throw "The wandering trader is not in the level: $answer" }
     $llamas = [int]$matches[1]
     if ([int]$matches[2] -ne $llamas -or [int]$matches[3] -ne 0) { throw "The llamas of the wandering trader lost their leads: $answer" }
@@ -415,7 +423,7 @@ function Invoke-SmokeReloadCooldown {
     $opened = "$staffLine, chunk 262 250"
     $offset = Get-SmokeLogOffset
     Invoke-SmokeRcon -Command 'setblock 4203 200 4004 minecraft:lodestone' -Pattern 'Changed the block' | Out-Null
-    Invoke-SmokeRcon -Command 'item replace entity PlainBot weapon.mainhand with minecraft:lodestone' -Pattern 'Replaced a slot' | Out-Null
+    Invoke-SmokeRcon -Command 'item replace entity PlainBot weapon.mainhand with minecraft:lodestone' -Pattern '^Replaced (a|1) slot' | Out-Null
     foreach ($round in 1, 2) {
         $roundOffset = Get-SmokeLogOffset
         $plainOffset = (Get-JoinBotLog $serverDir 'PlainBot').Length
