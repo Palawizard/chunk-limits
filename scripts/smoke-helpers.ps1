@@ -105,6 +105,8 @@ function Get-SmokeVerdict {
         $lines = $Log -split "`r?`n"
         $loadedLine = $lines | Where-Object { $_.Contains($ExpectedLine) } | Select-Object -First 1
         if (-not $loadedLine) { $problems.Add("the log has no '$ExpectedLine' line.") }
+        # The checks below find the mod's warnings by the name of its logger.
+        elseif ($loadedLine -notmatch "\[$ModId/[^\]]*\]: ") { $problems.Add("the log does not name the mod's logger: $($loadedLine.Trim())") }
         if (-not $StopSent -and $null -ne $ExitCode -and -not $Killed) {
             $problems.Add("it stopped by itself with exit code $ExitCode before the stop command. Last RCON error: $LastRconError")
         } elseif (-not $StopSent) {
@@ -199,7 +201,8 @@ function Invoke-Rcon {
         try {
             $client.Connect('127.0.0.1', $Port)
             $stream = $client.GetStream()
-            $stream.ReadTimeout = 15000
+            # A command such as forceload answers once its chunks are generated.
+            $stream.ReadTimeout = 60000
             Send-RconRequest -Stream $stream -RequestId 1 -Type 3 -Body $Password
             $loginId = (Read-RconReply -Stream $stream).Id
             break

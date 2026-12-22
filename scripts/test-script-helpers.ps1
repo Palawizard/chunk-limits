@@ -151,6 +151,7 @@ try {
     $verdict = Get-Verdict
     Assert-That ((@($verdict.Problems).Count -eq 0) -and ($verdict.LoadedLine.EndsWith($loaded))) 'Get-SmokeVerdict passes a clean boot and finds the loaded line'
     Test-OneProblem @{ Log = $bootLog.Replace($loaded, '[chunklimits] starting') } "*no '$(Get-LikeLiteral $loaded)' line*" 'Get-SmokeVerdict fails a boot without the loaded line'
+    Test-OneProblem @{ Log = $bootLog.Replace('[chunklimits/]: ', '') } "*does not name the mod's logger*" 'Get-SmokeVerdict fails a log that does not name the loggers'
     Test-OneProblem @{ StopSent = $false; Killed = $true; LastRconError = 'Connection refused' } '*could not be stopped over RCON: Connection refused' 'Get-SmokeVerdict fails a server RCON could not stop'
     Test-OneProblem @{ StopSent = $false; ExitCode = 1; LastRconError = 'Connection refused' } '*stopped by itself with exit code 1 *Connection refused' 'Get-SmokeVerdict says that a server stopped by itself'
     Test-OneProblem @{ Killed = $true; ExitCode = 137 } '*did not exit within 60 s*' 'Get-SmokeVerdict fails a server killed after the stop command'

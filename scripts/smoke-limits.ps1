@@ -215,6 +215,8 @@ function Invoke-SmokeStarterRules {
     Send-SmokeBotRun -Name 'PlainBot' -Command "chunklimits tp $id"
     Wait-JoinBotLog -Name 'PlainBot' -Pattern 'chat: .*command\.unknown'
     Invoke-SmokeRcon -Command 'cqtest asfake chunklimits status' -Pattern '^asfake refused$' | Out-Null
+    # Each line of an answer stays on its own line, and so do two answers to one command.
+    Invoke-SmokeRcon -Command 'execute as @a at @s run chunklimits here' -Pattern '(?m)^hoppers \d+/48\s[\s\S]*^\[Chunk Limits\] Chunk [\s\S]*^hoppers \d+/48\s' | Out-Null
     Write-Host '  a starter rule alerted StaffBot with its buttons, and PlainBot got no alert and no tp'
 
     Send-SmokeBotRun -Name 'StaffBot' -Command "chunklimits tp $id"
@@ -450,17 +452,22 @@ function Invoke-SmokeLimits {
 
 function Add-SmokePermissionMod {
     # Fabric has no permission API of its own: the first boot runs on op levels, and this one with
-    # the API the permission mods bring. The test mod then gives chunklimits.command.status to all.
+    # the API the permission mods bring, and with Fabric API, which most servers have. The test mod
+    # then gives chunklimits.command.status to all and refuses chunklimits.command.top to all.
     $jars = @(Get-ChildItem -LiteralPath (Join-Path (Get-BandDirectory $loaderConfig) 'build/testmod/permissions') -Filter '*.jar' -File)
     if ($jars.Count -eq 0) { throw 'The band built no permission API JAR (build/testmod/permissions).' }
     foreach ($jar in $jars) { Copy-Item -LiteralPath $jar.FullName -Destination (Join-Path $serverDir 'mods') }
 }
 
 function Invoke-SmokePermissionMod {
-    # A fake player without op runs the command of the node it was given, and no other.
+    # Without op, only the node that was given. With op (level 2 on this server), not the node that
+    # was refused; the nodes the permission mod does not define follow the op level.
     Invoke-SmokeRcon -Command 'cqtest asfake chunklimits status' -Pattern '^asfake 1$' | Out-Null
     Invoke-SmokeRcon -Command 'cqtest asfake chunklimits list' -Pattern '^asfake refused$' | Out-Null
-    Write-Host '  with the permission API, a player without op ran the command it was given and was refused another'
+    Invoke-SmokeRcon -Command 'cqtest asfakeop chunklimits top' -Pattern '^asfake refused$' | Out-Null
+    Invoke-SmokeRcon -Command 'cqtest asfakeop chunklimits here' -Pattern '^asfake \d+$' | Out-Null
+    Invoke-SmokeRcon -Command 'cqtest asfakeop chunklimits reload' -Pattern '^asfake refused$' | Out-Null
+    Write-Host '  with the permission API, a player without op ran the command it was given and no other, an operator was refused the command refused to it, and the other nodes followed the op level'
 }
 
 function Invoke-SmokeBrokenConfig {
