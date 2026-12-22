@@ -73,6 +73,9 @@ $fakeRconServer = {
                 continue
             }
             Write-Packet $stream $commandId 'pong'
+            # As a real server, it leaves the closing to the client: closing on a request it has not read
+            # resets the connection, and on Windows the client may then lose the answer.
+            while ($null -ne (Read-Packet $stream)) { }
         } finally { $client.Close() }
     }
 }
