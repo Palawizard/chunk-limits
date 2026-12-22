@@ -5,6 +5,7 @@
 # Java and DataPackFormat are the java_version and the data pack_version of the version.json in the
 # server JAR.
 $minecraftVersions = @{
+    '1.20' = @{ Java = 17; Protocol = 763; DataPackFormat = 15 }
     '1.20.1' = @{ Java = 17; Protocol = 763; DataPackFormat = 15 }
     '1.20.2' = @{ Java = 17; Protocol = 764; DataPackFormat = 18 }
     '1.20.3' = @{ Java = 17; Protocol = 765; DataPackFormat = 26 }
@@ -23,6 +24,8 @@ $minecraftVersions = @{
     '1.21.9' = @{ Java = 21; Protocol = 773; DataPackFormat = 88 }
     '1.21.10' = @{ Java = 21; Protocol = 773; DataPackFormat = 88 }
     '1.21.11' = @{ Java = 21; Protocol = 774; DataPackFormat = 94 }
+    '26.1' = @{ Java = 25; Protocol = 775; DataPackFormat = 101 }
+    '26.1.1' = @{ Java = 25; Protocol = 775; DataPackFormat = 101 }
     '26.1.2' = @{ Java = 25; Protocol = 775; DataPackFormat = 101 }
     '26.2' = @{ Java = 25; Protocol = 776; DataPackFormat = 107 }
     '26.3' = @{ Java = 25; Protocol = 777; DataPackFormat = 121 }

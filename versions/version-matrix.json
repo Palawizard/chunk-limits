@@ -9,8 +9,8 @@
       "compileTarget": "1.20.1",
       "java": 17,
       "loaders": {
-        "forge": { "path": "versions/1.20.1-forge", "artifact": "chunk-limits-1.20.1-forge", "gradleJava": 21 },
-        "fabric": { "path": "versions/1.20.1-fabric", "artifact": "chunk-limits-1.20.1-fabric", "gradleJava": 25 }
+        "forge": { "path": "versions/1.20.1-forge", "artifact": "chunk-limits-1.20.1-forge", "patches": {"1.20": "46.0.14"}, "gradleJava": 21 },
+        "fabric": { "path": "versions/1.20.1-fabric", "artifact": "chunk-limits-1.20.1-fabric", "patches": {"1.20": "0.20.1"}, "gradleJava": 25 }
       }
     },
     {
@@ -30,9 +30,9 @@
       "compileTarget": "1.20.4",
       "java": 17,
       "loaders": {
-        "forge": { "path": "versions/1.20.4-forge", "artifact": "chunk-limits-1.20.4-forge", "gradleJava": 21 },
+        "forge": { "path": "versions/1.20.4-forge", "artifact": "chunk-limits-1.20.4-forge", "patches": {"1.20.3": "49.0.2"}, "gradleJava": 21 },
         "neoforge": { "path": "versions/1.20.4-neoforge", "artifact": "chunk-limits-1.20.4-neoforge", "gradleJava": 25 },
-        "fabric": { "path": "versions/1.20.4-fabric", "artifact": "chunk-limits-1.20.4-fabric", "gradleJava": 25 }
+        "fabric": { "path": "versions/1.20.4-fabric", "artifact": "chunk-limits-1.20.4-fabric", "patches": {"1.20.3": "0.20.1"}, "gradleJava": 25 }
       }
     },
     {
@@ -43,7 +43,7 @@
       "loaders": {
         "forge": { "path": "versions/1.20.6-forge", "artifact": "chunk-limits-1.20.6-forge", "gradleJava": 21 },
         "neoforge": { "path": "versions/1.20.6-neoforge", "artifact": "chunk-limits-1.20.6-neoforge", "gradleJava": 25 },
-        "fabric": { "path": "versions/1.20.6-fabric", "artifact": "chunk-limits-1.20.6-fabric", "gradleJava": 25 }
+        "fabric": { "path": "versions/1.20.6-fabric", "artifact": "chunk-limits-1.20.6-fabric", "patches": {"1.20.5": "0.20.1"}, "gradleJava": 25 }
       }
     },
     {
@@ -52,9 +52,9 @@
       "compileTarget": "1.21.1",
       "java": 21,
       "loaders": {
-        "forge": { "path": "versions/1.21.1-forge", "artifact": "chunk-limits-1.21.1-forge", "gradleJava": 21 },
-        "neoforge": { "path": "versions/1.21.1-neoforge", "artifact": "chunk-limits-1.21.1-neoforge", "gradleJava": 25 },
-        "fabric": { "path": "versions/1.21.1-fabric", "artifact": "chunk-limits-1.21.1-fabric", "gradleJava": 25 }
+        "forge": { "path": "versions/1.21.1-forge", "artifact": "chunk-limits-1.21.1-forge", "patches": {"1.21": "51.0.33"}, "gradleJava": 21 },
+        "neoforge": { "path": "versions/1.21.1-neoforge", "artifact": "chunk-limits-1.21.1-neoforge", "patches": {"1.21": "21.0.167"}, "gradleJava": 25 },
+        "fabric": { "path": "versions/1.21.1-fabric", "artifact": "chunk-limits-1.21.1-fabric", "patches": {"1.21": "0.20.1"}, "gradleJava": 25 }
       }
     },
     {
@@ -65,7 +65,7 @@
       "loaders": {
         "forge": { "path": "versions/1.21.3-forge", "artifact": "chunk-limits-1.21.3-forge", "gradleJava": 21 },
         "neoforge": { "path": "versions/1.21.3-neoforge", "artifact": "chunk-limits-1.21.3-neoforge", "gradleJava": 25 },
-        "fabric": { "path": "versions/1.21.3-fabric", "artifact": "chunk-limits-1.21.3-fabric", "gradleJava": 25 }
+        "fabric": { "path": "versions/1.21.3-fabric", "artifact": "chunk-limits-1.21.3-fabric", "patches": {"1.21.2": "0.20.1"}, "gradleJava": 25 }
       }
     },
     {
@@ -96,9 +96,9 @@
       "compileTarget": "1.21.8",
       "java": 21,
       "loaders": {
-        "forge": { "path": "versions/1.21.8-forge", "artifact": "chunk-limits-1.21.8-forge", "gradleJava": 21 },
+        "forge": { "path": "versions/1.21.8-forge", "artifact": "chunk-limits-1.21.8-forge", "patches": {"1.21.6": "56.0.9", "1.21.7": "57.0.3"}, "gradleJava": 21 },
         "neoforge": { "path": "versions/1.21.8-neoforge", "artifact": "chunk-limits-1.21.8-neoforge", "gradleJava": 25 },
-        "fabric": { "path": "versions/1.21.8-fabric", "artifact": "chunk-limits-1.21.8-fabric", "gradleJava": 25 }
+        "fabric": { "path": "versions/1.21.8-fabric", "artifact": "chunk-limits-1.21.8-fabric", "patches": {"1.21.6": "0.20.1", "1.21.7": "0.20.1"}, "gradleJava": 25 }
       }
     },
     {
@@ -107,9 +107,9 @@
       "compileTarget": "1.21.10",
       "java": 21,
       "loaders": {
-        "forge": { "path": "versions/1.21.10-forge", "artifact": "chunk-limits-1.21.10-forge", "gradleJava": 21 },
+        "forge": { "path": "versions/1.21.10-forge", "artifact": "chunk-limits-1.21.10-forge", "patches": {"1.21.9": "59.0.5"}, "gradleJava": 21 },
         "neoforge": { "path": "versions/1.21.10-neoforge", "artifact": "chunk-limits-1.21.10-neoforge", "gradleJava": 25 },
-        "fabric": { "path": "versions/1.21.10-fabric", "artifact": "chunk-limits-1.21.10-fabric", "gradleJava": 25 }
+        "fabric": { "path": "versions/1.21.10-fabric", "artifact": "chunk-limits-1.21.10-fabric", "patches": {"1.21.9": "0.20.1"}, "gradleJava": 25 }
       }
     },
     {
@@ -129,9 +129,9 @@
       "compileTarget": "26.1.2",
       "java": 25,
       "loaders": {
-        "forge": { "path": "versions/26.1.2-forge", "artifact": "chunk-limits-26.1.2-forge", "gradleJava": 25 },
+        "forge": { "path": "versions/26.1.2-forge", "artifact": "chunk-limits-26.1.2-forge", "patches": {"26.1": "62.0.9", "26.1.1": "63.0.2"}, "gradleJava": 25 },
         "neoforge": { "path": "versions/26.1.2-neoforge", "artifact": "chunk-limits-26.1.2-neoforge", "gradleJava": 25 },
-        "fabric": { "path": "versions/26.1.2-fabric", "artifact": "chunk-limits-26.1.2-fabric", "gradleJava": 25 }
+        "fabric": { "path": "versions/26.1.2-fabric", "artifact": "chunk-limits-26.1.2-fabric", "patches": {"26.1": "0.20.1", "26.1.1": "0.20.1"}, "gradleJava": 25 }
       }
     },
     {
