@@ -9,7 +9,7 @@ import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.EntityTravelToDimensionEvent;
 import org.slf4j.LoggerFactory;
 
-/** The test mod of the NeoForge 1.21.1 band, see {@link CqTestCommands}. Dev only. */
+/** The test mod of the NeoForge bands, see {@link CqTestCommands}. Dev only. */
 @Mod("cqtest")
 public final class CqTestNeoForge {
     public CqTestNeoForge() {
@@ -21,6 +21,6 @@ public final class CqTestNeoForge {
                 event.setCanceled(true);
             }
         });
-        LoggerFactory.getLogger("cqtest").info("[cqtest] loaded on neoforge 1.21.1");
+        LoggerFactory.getLogger("cqtest").info("[cqtest] loaded on neoforge");
     }
 }

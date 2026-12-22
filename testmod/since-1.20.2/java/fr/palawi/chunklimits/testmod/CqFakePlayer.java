@@ -1,4 +1,4 @@
-package fr.palawi.chunklimits.testmod.fabric;
+package fr.palawi.chunklimits.testmod;
 
 import com.mojang.authlib.GameProfile;
 import java.util.UUID;

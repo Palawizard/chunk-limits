@@ -9,7 +9,7 @@ import net.minecraftforge.event.entity.EntityTravelToDimensionEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.slf4j.LoggerFactory;
 
-/** The test mod of the Forge 1.20.1 band, see {@link CqTestCommands}. Dev only. */
+/** The test mod of the Forge bands before 1.21.6, see {@link CqTestCommands}. Dev only. */
 @Mod("cqtest")
 public final class CqTestForge {
     public CqTestForge() {
@@ -22,6 +22,6 @@ public final class CqTestForge {
                 event.setCanceled(true);
             }
         });
-        LoggerFactory.getLogger("cqtest").info("[cqtest] loaded on forge 1.20.1");
+        LoggerFactory.getLogger("cqtest").info("[cqtest] loaded on forge");
     }
 }
