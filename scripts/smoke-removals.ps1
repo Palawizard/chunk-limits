@@ -18,11 +18,12 @@
 # While the End chunk is loaded, StaffBot's tp to the water incident is cancelled as another mod can,
 # and answered as refused.
 # In the next chunk east, over limits of 0: a chest boat, a TNT minecart, an item frame, an armor
-# stand, a villager, a saddled donkey with a chest, an enderman with a block and a falling block, each
-# with what it carries on the ground, once; two falling blocks the game would not drop (CancelDrop,
+# stand, a villager, a saddled donkey with a chest, an enderman with a block, a falling block, a
+# harnessed happy ghast (from 1.21.6), a copper golem with an item and its poppy (from 1.21.9) and a
+# sulfur cube with a block (from 26.2), each with what it carries on the ground, once; two falling blocks the game would not drop (CancelDrop,
 # DropItem off); a fixed item frame, one that never drops its item and one with a map, whose marker
-# goes; eight kinds of entities whose item throws, which stay with what they have not dropped; with doEntityDrops off,
-# a chest boat and a chest minecart that drop their contents alone, and an item frame, an armor
+# goes; eight kinds of entities whose item throws, which stay with what they have not dropped; with
+# doEntityDrops off, a chest boat and a chest minecart that drop their contents alone, and an item frame, an armor
 # stand, a TNT minecart, a boat, a vindicator, an enderman and a falling block that drop nothing.
 # Last, 5 cows in a chunk no player loads: they leave the count when it unloads and come back when
 # it loads; over a limit of 2 while it is unloaded, with a pass every hour, loading the chunk again
@@ -77,7 +78,7 @@ function Invoke-SmokeRemovals {
     Invoke-SmokeRcon -Command "fill $($from[0]) 199 $($from[1]) $($to[0]) 199 $($to[1]) minecraft:stone" -Pattern 'Successfully filled|No blocks were filled' | Out-Null
     Invoke-SmokeRcon -Command "fill $($from[0]) 200 $($from[1]) $($to[0]) 210 $($to[1]) minecraft:air" -Pattern 'Successfully filled|No blocks were filled' | Out-Null
     Invoke-SmokeRcon -Command "kill @e[type=!minecraft:player,x=$($from[0]),y=190,z=$($from[1]),dx=24,dy=40,dz=24]" | Out-Null
-    Clear-SmokeWildEntities -X $x0 -Z $z0 -Types 'minecraft:cow', 'minecraft:chest_minecart', 'minecraft:zombie'
+    Clear-SmokeWildEntities -X $x0 -Z $z0 -Around -Types 'minecraft:cow', 'minecraft:chest_minecart', 'minecraft:zombie'
     Set-SmokeConfig (Get-SmokeRemovalRules -Remove $false) | Out-Null
 
     # 32 hoppers and 32 glass blocks on the ground, far from the 8 of each placed one block higher,
@@ -232,7 +233,11 @@ function Invoke-SmokeRemovals {
 $smokeBoat = Get-SmokeBoatType $versionSettings
 $smokeChestBoat = Get-SmokeBoatType $versionSettings -Chest
 $smokeCarrierTypes = $smokeChestBoat, 'tnt_minecart', 'item_frame', 'armor_stand', 'villager', 'donkey', $smokeBoat, 'vindicator', 'allay',
-    'chest_minecart', 'strider', 'enderman', 'falling_block' | ForEach-Object { "minecraft:$_" }
+    'chest_minecart', 'strider', 'enderman', 'falling_block'
+if ($versionSettings.DriedGhast) { $smokeCarrierTypes += 'happy_ghast' }
+if ($versionSettings.CopperGolem) { $smokeCarrierTypes += 'copper_golem' }
+if ($versionSettings.SulfurCube) { $smokeCarrierTypes += 'sulfur_cube' }
+$smokeCarrierTypes = $smokeCarrierTypes | ForEach-Object { "minecraft:$_" }
 
 function Get-SmokeCarrierRules {
     param([bool]$Remove)
@@ -273,7 +278,7 @@ function Invoke-SmokeCarrierRemovals {
     Invoke-SmokeRcon -Command "fill $x0 199 $($z0 - 4) $($x0 + 19) 199 $($z0 + 19) minecraft:stone" -Pattern 'Successfully filled|No blocks were filled' | Out-Null
     Invoke-SmokeRcon -Command "fill $x0 200 $z0 $($x0 + 15) 210 $($z0 + 15) minecraft:air" -Pattern 'Successfully filled|No blocks were filled' | Out-Null
     Invoke-SmokeRcon -Command "kill @e[type=!minecraft:player,x=$x0,y=190,z=$z0,dx=16,dy=40,dz=16]" | Out-Null
-    Clear-SmokeWildEntities -X $x0 -Z $z0 -Types $smokeCarrierTypes
+    Clear-SmokeWildEntities -X $x0 -Z $z0 -Around -Types $smokeCarrierTypes
     Set-SmokeConfig (Get-SmokeCarrierRules -Remove $false) | Out-Null
 
     $helmet = Get-SmokeItemNbt $versionSettings 'minecraft:iron_helmet'
@@ -315,6 +320,22 @@ function Invoke-SmokeCarrierRemovals {
         @{ Type = 'falling_block'; X = 13; Y = 206; Z = 3; Drops = ''; Nbt = "$falling,CancelDrop:1b" }
         @{ Type = 'falling_block'; X = 13; Y = 206; Z = 8; Drops = ''; Nbt = "$falling,DropItem:0b" }
     )
+    # What players put on newer mobs: a harness on a happy ghast, on a platform of its own as it is 4 blocks
+    # wide, an item and a flower on a copper golem, a block in a sulfur cube.
+    if ($versionSettings.DriedGhast) {
+        Invoke-SmokeRcon -Command "fill $($x0 + 5) 211 $($z0 + 5) $($x0 + 11) 211 $($z0 + 11) minecraft:stone" -Pattern 'Successfully filled' | Out-Null
+        $carriers += @{ Type = 'happy_ghast'; X = 8; Y = 212; Z = 8; Drops = 'minecraft:white_harness=1'
+            Nbt = "NoAI:1b,$(Get-SmokeEquipmentNbt $versionSettings @{ body = Get-SmokeItemNbt $versionSettings 'minecraft:white_harness' } -Chances @{ body = 2 })" }
+    }
+    if ($versionSettings.CopperGolem) {
+        $worn = @{ mainhand = $emerald; saddle = Get-SmokeItemNbt $versionSettings 'minecraft:poppy' }
+        $carriers += @{ Type = 'copper_golem'; X = 2; Y = 206; Z = 8; Drops = 'minecraft:emerald=1 minecraft:poppy=1'
+            Nbt = "NoAI:1b,$(Get-SmokeEquipmentNbt $versionSettings $worn -Chances @{ mainhand = 2; saddle = 2 })" }
+    }
+    if ($versionSettings.SulfurCube) {
+        $carriers += @{ Type = 'sulfur_cube'; X = 7; Y = 206; Z = 8; Drops = 'minecraft:dirt=1'
+            Nbt = "NoAI:1b,$(Get-SmokeEquipmentNbt $versionSettings @{ body = Get-SmokeItemNbt $versionSettings 'minecraft:dirt' } -Chances @{ body = 2 })" }
+    }
     foreach ($carrier in $carriers) {
         if (-not $carrier.Y) { $carrier.Y = 200 }
         Invoke-SmokeRcon -Command "summon minecraft:$($carrier.Type) $($x0 + $carrier.X).5 $($carrier.Y) $($z0 + $carrier.Z).5 {$($carrier.Nbt)}" -Pattern 'Summoned' | Out-Null
@@ -340,6 +361,7 @@ function Invoke-SmokeCarrierRemovals {
     $box = "x=$x0,y=190,z=$z0,dx=16,dy=40,dz=16"
     Invoke-SmokeRcon -Command "kill @e[type=minecraft:item,$box]" -Pattern 'Killed' | Out-Null
     Invoke-SmokeRcon -Command "fill $x0 205 $($z0 + 1) $($x0 + 15) 205 $($z0 + 10) minecraft:air" -Pattern 'Successfully filled' | Out-Null
+    Invoke-SmokeRcon -Command "fill $($x0 + 5) 211 $($z0 + 5) $($x0 + 11) 211 $($z0 + 11) minecraft:air" -Pattern 'Successfully filled|No blocks were filled' | Out-Null
     # The second item of each throws as it drops: the first one is on the ground and no longer on the
     # entity, which stays with the other two.
     Add-SmokeExpectedError '/ERROR\].* carriers: could not remove minecraft:\w+ at minecraft:overworld 42[45]\d 200 40[01]\d: an error was thrown'

@@ -1,6 +1,7 @@
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 
@@ -16,6 +17,8 @@ import java.util.Locale;
  * already in memory, so a line can stop reading before its end.
  */
 final class JoinBotWorld {
+    private static final int MAX_DATA_BYTES = 256;
+
     private JoinBotWorld() {}
 
     static String addEntity(DataInputStream packet) throws IOException {
@@ -29,9 +32,10 @@ final class JoinBotWorld {
         return String.format(Locale.ROOT, "entity add %d type %d at %.1f %.1f %.1f", id, type, x, y, z);
     }
 
-    /** The data values themselves are not decoded: their layout depends on each value's type. */
+    /** The data values are not decoded, as their layout depends on each value's type: their first bytes, in hex. */
     static String entityData(DataInputStream packet) throws IOException {
-        return "entity data " + JoinBot.readVarInt(packet);
+        int id = JoinBot.readVarInt(packet);
+        return "entity data " + id + " " + HexFormat.of().formatHex(packet.readNBytes(MAX_DATA_BYTES));
     }
 
     static String removeEntities(DataInputStream packet) throws IOException {

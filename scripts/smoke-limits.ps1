@@ -17,7 +17,7 @@
 #     (no close; from 1.20.3, which has /tick freeze) and closed once it runs again; cows summoned,
 #     moved across a chunk border and killed; a named cow not counted, and a cow named after it
 #     was counted left out by the next recount; three cows on a lead (no incident), a tamed
-#     wolf, an item, an orb and an arrow not counted, the cows counted once their lead breaks; a
+#     wolf, an item, an orb and an arrow not counted, the vex of an evoker counted, the cows counted once their lead breaks; a
 #     mob ridden by PlainBot left out by the recount and counted again once it gets off; a command
 #     block minecart runs chunklimits status and is refused chunklimits reload.
 # Boot 2, Invoke-SmokeBrokenConfig: a config file with an error: status says the defaults are in
@@ -35,7 +35,7 @@ $smokeRules = @'
   "rules": [
     {"name": "hoppers", "kind": "blocks", "targets": ["minecraft:hopper"], "limit": 4},
     {"name": "cows", "kind": "entities", "targets": ["minecraft:cow"], "limit": 2},
-    {"name": "loose", "kind": "entities", "targets": ["minecraft:wolf", "minecraft:item", "minecraft:experience_orb", "minecraft:arrow"], "limit": 50},
+    {"name": "loose", "kind": "entities", "targets": ["minecraft:wolf", "minecraft:vex", "minecraft:item", "minecraft:experience_orb", "minecraft:arrow"], "limit": 50},
     {"name": "striders", "kind": "entities", "targets": ["minecraft:strider"], "limit": 50}
   ]
 }
@@ -125,12 +125,20 @@ function Get-SmokeCount {
 
 function Clear-SmokeWildEntities {
     # The entities of the world generation, at any height, in the chunk and up to three chunks around it.
-    param([int]$X, [int]$Z, [string[]]$Types = @('minecraft:cow'))
+    # -Around first loads the two chunks around it, for a chunk that players load: one generated later
+    # brings its animals, which can walk in.
+    param([int]$X, [int]$Z, [string[]]$Types = @('minecraft:cow'), [switch]$Around)
+    $area = "$($X - 32) $($Z - 32) $($X + 47) $($Z + 47)"
+    if ($Around) {
+        Invoke-SmokeRcon -Command "forceload add $area" -Pattern '^Marked .+ chunks' | Out-Null
+        Wait-SmokeLoaded @(foreach ($dx in -32, 0, 32) { foreach ($dz in -32, 0, 32) { "$($X + $dx) 0 $($Z + $dz)" } })
+    }
     foreach ($type in $Types) {
         Invoke-SmokeRcon -Command "kill @e[type=$type,x=$($X - 48),y=-64,z=$($Z - 48),dx=112,dy=400,dz=112]" -Pattern 'Killed|No entity was found' | Out-Null
     }
     # A killed mob counts until its 20-tick death animation ends.
     Start-Sleep -Seconds 2
+    if ($Around) { Invoke-SmokeRcon -Command "forceload remove $area" -Pattern '^Unmarked .+ chunks' | Out-Null }
 }
 
 function Wait-SmokeCount {
@@ -305,6 +313,10 @@ function Invoke-SmokeReloadedRules {
     Wait-SmokeLog -Offset $offset -Pattern "\[Chunk Limits\] #$starterId hoppers closed at 0/4 " | Out-Null
     Write-Host '  after the reload, cows counted before it opened an incident on one of them and followed a kill at once with no drift, the recount placed a new incident on its first hopper, and the starter incident closed'
 
+    # The world can have hoppers of its own there, in a trial chamber for example.
+    foreach ($y in -64, 64, 192) {
+        Invoke-SmokeRcon -Command "fill 4032 $y 4032 4047 $($y + 127) 4047 minecraft:air replace minecraft:hopper" -Pattern 'Successfully filled|No blocks were filled' | Out-Null
+    }
     $offset = Get-SmokeLogOffset
     Invoke-SmokeRcon -Command 'fill 4040 200 4040 4044 200 4040 minecraft:hopper' -Pattern 'Successfully filled 5' | Out-Null
     $id = [int](Wait-SmokeLog -Offset $offset -Pattern '\[Chunk Limits\] #(\d+) hoppers 5/4 at minecraft:overworld \d+ 200 4040, chunk 252 252').Groups[1].Value
@@ -375,6 +387,8 @@ function Invoke-SmokeReloadedRules {
     }
     Invoke-SmokeRcon -Command 'summon minecraft:wolf 4090.5 201 4066.5 {NoAI:1b,Owner:[I;1,2,3,4]}' -Pattern 'Summoned' | Out-Null
     Invoke-SmokeRcon -Command 'summon minecraft:wolf 4092.5 201 4066.5 {NoAI:1b}' -Pattern 'Summoned' | Out-Null
+    # From 26.2 a vex keeps its evoker as its owner, in the same way as a tamed mob: it still counts.
+    Invoke-SmokeRcon -Command 'summon minecraft:vex 4094.5 201 4066.5 {NoAI:1b,PersistenceRequired:1b,owner:[I;1,2,3,4]}' -Pattern 'Summoned' | Out-Null
     Invoke-SmokeRcon -Command "summon minecraft:item 4084.5 201 4068.5 {Item:$(Get-SmokeItemNbt $versionSettings 'minecraft:stone'),PickupDelay:32767}" -Pattern 'Summoned' | Out-Null
     Invoke-SmokeRcon -Command 'summon minecraft:experience_orb 4084.5 201 4070.5 {Value:1}' -Pattern 'Summoned' | Out-Null
     Invoke-SmokeRcon -Command 'summon minecraft:arrow 4084.5 203 4074.5 {NoGravity:1b}' -Pattern 'Summoned' | Out-Null
@@ -384,12 +398,12 @@ function Invoke-SmokeReloadedRules {
     $leashed = Get-SmokeCount 4086 4072 'cows'
     if ($leashed -ne 0) { throw "Cows on a lead were counted: cows $leashed after a recount." }
     $loose = Get-SmokeCount 4086 4072 'loose'
-    if ($loose -ne 1) { throw "loose gives $loose, expected 1: the wild wolf alone, not the tamed wolf, the item, the orb or the arrow." }
+    if ($loose -ne 2) { throw "loose gives $loose, expected 2: the wild wolf and the vex of an evoker, not the tamed wolf, the item, the orb or the arrow." }
     Invoke-SmokeRcon -Command 'kill @e[type=minecraft:leash_knot,x=4088,y=201,z=4072,distance=..2]' -Pattern 'Killed' | Out-Null
     Wait-SmokeCount -X 4086 -Z 4072 -Rule 'cows' -Count 3
     Wait-SmokeLog -Offset $offset -Pattern $leashedIncident | Out-Null
     Invoke-SmokeRcon -Command 'kill @e[x=4080,y=190,z=4064,dx=16,dy=30,dz=16,type=!minecraft:player]' -Pattern 'Killed' | Out-Null
-    Write-Host '  cows on a lead, a tamed wolf, an item, an orb and an arrow were not counted, and the cows counted once their lead broke'
+    Write-Host '  cows on a lead, a tamed wolf, an item, an orb and an arrow were not counted, the vex of an evoker was, and the cows counted once their lead broke'
 
     # A player riding a mob: the recount leaves the mob out, and counts it again once the player gets off.
     $position = Invoke-SmokeRcon -Command 'data get entity PlainBot Pos' -Pattern 'entity data'
@@ -447,6 +461,7 @@ function Invoke-SmokeLimits {
         Invoke-SmokeReloadedRules -Starter $starter
         Invoke-SmokeDenials
         Invoke-SmokeDenialSources
+        Invoke-SmokeSpawns
         Invoke-SmokeReloadCooldown
         Invoke-SmokeVillage
         Invoke-SmokeRemovals
@@ -515,5 +530,6 @@ function Invoke-SmokeBrokenConfig {
         Wait-SmokeLog -Offset $offset -Pattern $unknown | Out-Null
         Invoke-SmokeRcon -Command 'chunklimits status' -Pattern "config ok; $unknown" | Out-Null
         Write-Host '  a datapack reload that defined a missing tag took it off the list, and disabling the pack put it back'
+        if ($versionSettings.PauseWhenEmpty) { Invoke-SmokePausedServer }
     } | Out-Null
 }

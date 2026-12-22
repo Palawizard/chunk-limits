@@ -12,11 +12,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class TadpoleMixin {
     @Inject(method = "ageUp()V", at = @At("HEAD"))
     private void chunklimits$enterAgeUp(CallbackInfo ci) {
-        EntityAdds.TRACKER.enterSpared();
+        if (!((Tadpole) (Object) this).level().isClientSide()) {
+            EntityAdds.TRACKER.enterSpared();
+        }
     }
 
     @Inject(method = "ageUp()V", at = @At("RETURN"))
     private void chunklimits$exitAgeUp(CallbackInfo ci) {
-        EntityAdds.TRACKER.exitSpared();
+        if (!((Tadpole) (Object) this).level().isClientSide()) {
+            EntityAdds.TRACKER.exitSpared();
+        }
     }
 }

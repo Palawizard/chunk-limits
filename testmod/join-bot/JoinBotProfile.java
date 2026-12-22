@@ -60,6 +60,7 @@ record JoinBotProfile(int protocol, Map<String, Integer> ids) {
             playClientInformationOut            8   9   9  10  10  12  12  12  13  13  13  13  14  14  14
             playClientTickEndOut                -   -   -   -   -  11  11  11  12  12  12  12  13  13  13
             playConfigurationAcknowledgedOut    -  11  11  12  12  14  14  14  15  15  15  15  16  16  16
+            playInteractOut                    16  18  19  22  22  24  24  24  25  25  25  25  26  26  26
             playKeepAliveOut                   18  20  21  24  24  26  26  26  27  27  27  27  28  28  28
             playMovePlayerPosRotOut            21  23  24  27  27  29  29  29  30  30  30  30  31  31  31
             playPlayerLoadedOut                 -   -   -   -   -   -  42  42  43  43  43  43  44  44  44
@@ -125,6 +126,11 @@ record JoinBotProfile(int protocol, Map<String, Integer> ids) {
     /** 1.21.2: a block hit says whether it is on the world border. */
     boolean hitHasWorldBorder() {
         return protocol >= 768;
+    }
+
+    /** 26.1: an interaction has no kind any more, attacks have their own packet, and it says where it hit. */
+    boolean interactionHasLocation() {
+        return protocol >= 775;
     }
 
     /** 26.3: the client confirms a teleport with its position. */

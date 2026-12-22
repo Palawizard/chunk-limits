@@ -40,6 +40,7 @@ public final class JoinBot {
     private static final int MAX_PACKET = 8 * 1024 * 1024;
     private static final String USE_ITEM_REQUEST = "joinbot:use-item-below";
     private static final String USE_ITEM_ON_REQUEST = "joinbot:use-item-on ";
+    private static final String USE_ITEM_ON_ENTITY_REQUEST = "joinbot:use-item-on-entity ";
     private static final String RUN_REQUEST = "joinbot:run ";
     private static final String LEAVE_REQUEST = "joinbot:leave";
 
@@ -394,6 +395,9 @@ public final class JoinBot {
         } else if (text.startsWith(USE_ITEM_ON_REQUEST)) {
             String[] at = text.substring(USE_ITEM_ON_REQUEST.length()).trim().split(" ");
             useItemOn(Integer.parseInt(at[0]), Integer.parseInt(at[1]), Integer.parseInt(at[2]));
+        } else if (text.startsWith(USE_ITEM_ON_ENTITY_REQUEST)) {
+            useItemOnEntity(Integer.parseInt(
+                    text.substring(USE_ITEM_ON_ENTITY_REQUEST.length()).trim()));
         } else if (text.startsWith(RUN_REQUEST)) {
             runCommand(text.substring(RUN_REQUEST.length()));
         } else if (text.equals(LEAVE_REQUEST)) {
@@ -449,6 +453,20 @@ public final class JoinBot {
         }
         send(use.varInt(++useSequence));
         log("used the held item on " + bx + " " + by + " " + bz);
+    }
+
+    /** Uses the item in the main hand on an entity, by its network id, as a right click does. */
+    private void useItemOnEntity(int entityId) throws IOException {
+        Buf use = new Buf(profile.id("playInteractOut")).varInt(entityId);
+        if (profile.interactionHasLocation()) {
+            // Main hand, then where it hit: a single 0 is the zero vector.
+            use.varInt(0).u8(0);
+        } else {
+            // An interaction, not an attack, then the main hand.
+            use.varInt(0).varInt(0);
+        }
+        send(use.bool(false));
+        log("used the held item on entity " + entityId);
     }
 
     /**
