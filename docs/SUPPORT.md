@@ -56,7 +56,7 @@ Side: required on the server only. Vanilla clients join.
 | 1.20 to 1.20.1 | 1.20.1 | 1.20, 1.20.1 | 17 | Forge 46.x, 47.x | 0.1.1 |
 | 1.20 to 1.20.1 | 1.20.1 | 1.20, 1.20.1 | 17 | Fabric loader 0.16.10 or later | 0.2.0 |
 
-The Fabric JARs do not need Fabric API; the loader version they ask for is the one the current Fabric API of that Minecraft version needs. The 1.20.5 one needs 0.15.10, the first loader whose Mixin knows Java 21, and the Forge 1.21 one needs Forge 51.0.23 for the same reason. A patch missing from the declared ones has no stable build of that loader. 26.4 waits for a stable build of the three loaders.
+The Fabric JARs do not need Fabric API; the loader version they ask for is the one the current Fabric API of that Minecraft version needs. The 1.20.5 one needs 0.15.10, the first loader whose Mixin knows Java 21, and the Forge 1.21 one needs Forge 51.0.23 for the same reason. A patch missing from the declared ones has no stable build of that loader. NeoForge for 1.20.1 has no JAR of its own: it is a fork of Forge 47 that loads Forge mods, and the Forge JAR is not tested on it. 26.4 waits for a stable build of the three loaders, after 1.0.0.
 
 On 1.21 and 1.21.9, Forge itself sometimes does not exit after `stop`, with or without mods: its last versions for them (51.0.33 and 59.0.5) can leave their config file watcher running. The world is saved by then. Forge for 1.21.1 (from 52.0.30) and for 1.21.10 stops it.
 
