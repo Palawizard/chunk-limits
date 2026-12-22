@@ -12,11 +12,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class MushroomCowMixin {
     @Inject(method = "shear", at = @At("HEAD"))
     private void chunklimits$enterShear(CallbackInfo ci) {
-        EntityAdds.TRACKER.enterSpared();
+        if (!((MushroomCow) (Object) this).level().isClientSide()) {
+            EntityAdds.TRACKER.enterSpared();
+        }
     }
 
     @Inject(method = "shear", at = @At("RETURN"))
     private void chunklimits$exitShear(CallbackInfo ci) {
-        EntityAdds.TRACKER.exitSpared();
+        if (!((MushroomCow) (Object) this).level().isClientSide()) {
+            EntityAdds.TRACKER.exitSpared();
+        }
     }
 }
