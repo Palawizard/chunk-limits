@@ -11,6 +11,8 @@ All notable changes to Chunk Limits are listed here. The format follows [Keep a 
 ### Fixed
 
 - In single player and on a LAN world, duplicating an allay, shearing a mooshroom, building a wither or a tadpole growing up no longer disturbs, now and then, the refusals of new mobs.
+- With `actions.denyEntities` on, a full chunk no longer loses the mount of a player who left the game on it and comes back.
+- With `actions.denyEntities` on, a full chunk no longer uses up sniffer eggs, turtle eggs and frogspawn without giving their young, and a bee refused at the door of its hive no longer fills it with honey.
 
 ## [0.2.0] - 2026-12-22
 

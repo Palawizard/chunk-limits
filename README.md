@@ -60,7 +60,7 @@ Each action is off until you set its `enabled` to `true` under `actions` in the 
 
 | Action | What it does |
 |---|---|
-| `denyEntities` | Refuses a new mob that would put a chunk over an entity limit: natural spawns, spawners, breeding, spawn eggs (given back), dispensers and other mods. Mobs from commands, world generation, portals, conversions, buckets, raids and trial spawners are let through (full list in the SPEC). |
+| `denyEntities` | Refuses a new mob that would put a chunk over an entity limit: natural spawns, spawners, breeding, spawn eggs (given back), dispensers and other mods. Mobs from commands, world generation, portals, conversions, hatching eggs, beehives, buckets, raids and trial spawners are let through (full list in the SPEC). |
 | `denyBlocks` | Refuses a block a player places over a block limit. The block stays in their hand and they see `Hopper limit reached in this chunk (48)` in the action bar. Players with `chunklimits.bypass` are never refused. |
 | `removeEntities` | Every 60 s, and when a chunk loads, removes the entities over the limit. They drop what they carry, and vehicles, decorations and falling blocks drop as items. |
 | `removeBlocks` | In the same pass, breaks the blocks over the limit, highest first, with their drops and contents. |

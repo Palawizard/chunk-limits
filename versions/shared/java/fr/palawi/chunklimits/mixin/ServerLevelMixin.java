@@ -13,10 +13,11 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Marks the adds of an entity that arrives through a portal or a cross-dimension teleport, and
- * clears at the start of each level tick, where no add is running, the marks left by a teleport, a
+ * Marks the adds of an entity that arrives through a portal or a cross-dimension teleport and of one
+ * that comes back with its player, and clears at the start of each level tick, where no add is running, the marks left by a teleport, a
  * world generation or a command that ended with an exception.
  */
 @Mixin(ServerLevel.class)
@@ -32,6 +33,18 @@ abstract class ServerLevelMixin {
     @Inject(method = "addDuringTeleport", at = @At("RETURN"))
     private void chunklimits$exitTeleport(Entity entity, CallbackInfo ci) {
         EntityAdds.TRACKER.exitTeleport();
+    }
+
+    // The mount a player left the game on, with its passengers: the game saves it with the player, then
+    // adds it back before the player rides it. Also a parrot that leaves a shoulder.
+    @Inject(method = "addWithUUID", at = @At("HEAD"))
+    private void chunklimits$enterAddBack(Entity entity, CallbackInfoReturnable<Boolean> cir) {
+        EntityAdds.TRACKER.enterSpared();
+    }
+
+    @Inject(method = "addWithUUID", at = @At("RETURN"))
+    private void chunklimits$exitAddBack(Entity entity, CallbackInfoReturnable<Boolean> cir) {
+        EntityAdds.TRACKER.exitSpared();
     }
 
     @Inject(method = "tick", at = @At("HEAD"))

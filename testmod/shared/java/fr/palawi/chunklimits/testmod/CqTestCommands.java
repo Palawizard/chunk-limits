@@ -41,6 +41,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.MapItem;
 import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
@@ -69,6 +70,7 @@ import net.minecraft.world.phys.Vec3;
  *   <li>{@code raid <pos>} has a pillager join a raid at that position as the waves do, on a later
  *       task of the server: what a command adds is always let through;
  *   <li>{@code blocktick <pos>} gives the block its scheduled tick, on a later task as well;
+ *   <li>{@code randomticks <pos>} gives the block random ticks until it changes, on a later task too;
  *   <li>{@code asfake <command>} runs a command as a fake player without op, and answers its result or
  *       that the player may not run it; {@code asfakeop <command>} makes the player an operator for
  *       the time of the command.
@@ -82,6 +84,9 @@ import net.minecraft.world.phys.Vec3;
  * join a level and asks whether an entity stays in its dimension, with its loader's events.
  */
 public final class CqTestCommands {
+    /** Turtle eggs crack on one random tick in 500 out of their hours. */
+    private static final int MAX_RANDOM_TICKS = 20_000;
+
     private static final String THROWING_ITEM = "cq-throw";
     private static final String STAYING_TAG = "cq_stay";
 
@@ -136,6 +141,9 @@ public final class CqTestCommands {
                 .then(Commands.literal("blocktick")
                         .then(Commands.argument("pos", BlockPosArgument.blockPos())
                                 .executes(CqTestCommands::blockTick)))
+                .then(Commands.literal("randomticks")
+                        .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                                .executes(CqTestCommands::randomTicks)))
                 .then(Commands.literal("asfake")
                         .then(Commands.argument("command", StringArgumentType.greedyString())
                                 .executes(context -> asFake(context, fakePlayer, false))))
@@ -205,6 +213,18 @@ public final class CqTestCommands {
         BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
         CqRaid.later(level.getServer(), () -> level.getBlockState(pos).tick(level, pos, level.getRandom()));
         return answer(context, "block tick asked");
+    }
+
+    private static int randomTicks(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        ServerLevel level = context.getSource().getLevel();
+        BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
+        CqRaid.later(level.getServer(), () -> {
+            BlockState state = level.getBlockState(pos);
+            for (int i = 0; i < MAX_RANDOM_TICKS && level.getBlockState(pos) == state; i++) {
+                state.randomTick(level, pos, level.getRandom());
+            }
+        });
+        return answer(context, "random ticks asked");
     }
 
     @SuppressWarnings("unchecked")

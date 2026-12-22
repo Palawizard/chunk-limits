@@ -462,6 +462,7 @@ function Invoke-SmokeLimits {
         Invoke-SmokeDenials
         Invoke-SmokeDenialSources
         Invoke-SmokeSpawns
+        Invoke-SmokeMountBack -JavaExe $JavaExe
         Invoke-SmokeReloadCooldown
         Invoke-SmokeVillage
         Invoke-SmokeRemovals

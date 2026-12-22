@@ -8,7 +8,7 @@ public enum EntityAddSource {
     WORLD_GENERATION,
     TELEPORT,
     COMMAND,
-    /** A conversion, a built golem or wither, a bucket, a duplicated allay: refusing would destroy something. */
+    /** A conversion, a built golem, a hatched egg, a mount back with its player: refusing would destroy something. */
     SPARED,
     NEW;
 
