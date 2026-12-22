@@ -46,19 +46,32 @@ function Invoke-SmokeHatching {
     Write-Host '  a sniffer egg, a turtle egg and frogspawn hatched over limits of 0'
 }
 
+function Set-SmokeBeehive {
+    # A hive with one bee in it, which leaves after $Ticks.
+    param([string]$Bee, [int]$Ticks, [int]$Honey)
+    $bees = if ($versionSettings.ItemComponents) { "bees:[{entity_data:$Bee,ticks_in_hive:0,min_ticks_in_hive:$Ticks}]" } else { "Bees:[{EntityData:$Bee,TicksInHive:0,MinOccupationTicks:$Ticks}]" }
+    Invoke-SmokeRcon -Command "setblock 4198 201 4004 minecraft:beehive[facing=north,honey_level=$Honey]{$bees}" -Pattern 'Changed the block' | Out-Null
+}
+
 function Invoke-SmokeBeehive {
     # Bees stay in at night.
     Invoke-SmokeRcon -Command 'time set day' -Pattern '^Set ' | Out-Null
     $offset = Get-SmokeLogOffset
-    $bee = '{id:"minecraft:bee",HasNectar:1b}'
-    $bees = if ($versionSettings.ItemComponents) { "bees:[{entity_data:$bee,ticks_in_hive:0,min_ticks_in_hive:0}]" } else { "Bees:[{EntityData:$bee,TicksInHive:0,MinOccupationTicks:0}]" }
-    Invoke-SmokeRcon -Command "setblock 4198 201 4004 minecraft:beehive[facing=north]{$bees}" -Pattern 'Changed the block' | Out-Null
+    Set-SmokeBeehive -Bee '{id:"minecraft:bee",HasNectar:1b}' -Ticks 0 -Honey 0
     Wait-SmokeSparedSpawn -Rule 'bees' -Type 'minecraft:bee' -Offset $offset -What 'the bee of a hive'
     # The nectar gives one or, rarely, two of honey, once.
     $honey = 1, 2 | Where-Object { (Invoke-SmokeRcon -Command "execute if block 4198 201 4004 minecraft:beehive[honey_level=$_]" -Pattern '^Test (passed|failed)') -match '^Test passed' }
     if (-not $honey) { throw 'The hive does not have the honey of one trip.' }
     Invoke-SmokeRcon -Command 'setblock 4198 201 4004 minecraft:air' -Pattern 'Changed the block' | Out-Null
-    Write-Host '  a bee left its hive over a limit of 0, and brought its honey once'
+
+    # Taking honey without a campfire lets all the bees out at once.
+    Set-SmokeBeehive -Bee '{id:"minecraft:bee",NoAI:1b}' -Ticks 99999 -Honey 5
+    Invoke-SmokeRcon -Command 'item replace entity PlainBot weapon.mainhand with minecraft:glass_bottle' -Pattern '^Replaced (a|1) slot' | Out-Null
+    Send-SmokeBotUse -Name 'PlainBot' -X 4198 -Y 201 -Z 4004
+    Wait-SmokeSparedSpawn -Rule 'bees' -Type 'minecraft:bee' -Offset $offset -What 'the bee of an emptied hive'
+    Invoke-SmokeRcon -Command 'clear PlainBot' -Pattern '^Removed' | Out-Null
+    Invoke-SmokeRcon -Command 'setblock 4198 201 4004 minecraft:air' -Pattern 'Changed the block' | Out-Null
+    Write-Host '  a bee left its hive over a limit of 0, and brought its honey once; another left a hive a player emptied'
 }
 
 function Invoke-SmokeTrialSpawner {
