@@ -6,19 +6,32 @@
 core/                         pure Java 17, no Minecraft class, JUnit tests
 versions/
   version-matrix.json         bands, loaders, Java and Gradle versions
-  shared/band.gradle          build logic applied by every band
-  shared/java/                code compiled into every band (mod state, command, mixins)
-  shared-<loader>/            code, resources and build logic of every band of one loader (Fabric)
-  common-<mc>/java/           code compiled into the bands of one Minecraft version
+  renames.json                classes Mojang renamed or moved, by the version that did it
+  shared/                     build logic of every band, and the code written for the oldest version
+  since-<mc>/                 files that a Minecraft version replaces or drops, for it and the next ones
+  shared-<loader>/            code, resources and build logic of every band of one loader
+  since-<mc>-<loader>/        the same as since-<mc>, for one loader
   <mc>-<loader>/              one standalone Gradle project per band and loader
 testmod/join-bot/             headless vanilla client used by the smoke test
-testmod/shared/java/          commands of the dev-only test mod (cqtest), compiled for every band
-testmod/shared-<loader>/      entrypoint, mixins and metadata of the test mod for one loader (Fabric)
-testmod/<mc>-<loader>/        what the test mod needs in one band; its entrypoint too on Forge and NeoForge
+testmod/shared*/, since-*/    dev-only test mod (cqtest), in the same layers as versions/
 scripts/                      build, smoke and check scripts (PowerShell 5.1 and 7)
 ```
 
-Each band project adds as source folders `core/src/main/java`, `versions/shared/java`, its `versions/common-<mc>/java` and `versions/shared-<loader>` when it exists, so the same code is compiled against each band's Minecraft. The loader entrypoint lives in the band folder on Forge and NeoForge, and in `versions/shared-fabric` on Fabric. `band.gradle` finds the band in `version-matrix.json` by its Minecraft version and generates `BandInfo`, the band id and loader, which the Fabric entrypoint logs.
+### Source layers
+
+`versions/shared/sources.gradle` picks the files of a band and writes them to its `build/generated` before the compilation (ADR-007). The layers come in this order, and a file of a later one replaces the file with the same path in an earlier one:
+
+1. `shared`, written for Minecraft 1.20.1;
+2. each `since-<mc>` from the oldest to the band's own version, never past it;
+3. `shared-<loader>`;
+4. each `since-<mc>-<loader>`, up to the band's own version;
+5. `src/main` of the band's folder, empty today.
+
+A `removed.txt` in a `since` folder lists the files that version drops; a line that matches no file fails the build. `versions/renames.json` then replaces the names of the classes that Mojang renamed or moved, so a file that only changes by such a name has one copy. The mixin config is generated from the mixin classes that were picked, so none can be left out of it. `core/src/main/java` is compiled as it is.
+
+To read the code of one band as it is compiled, build it and open `build/generated/`. An edit goes in the layer, not there.
+
+`band.gradle` finds the band in `version-matrix.json` by its Minecraft version and generates `BandInfo`, the band id and loader, which the entrypoint logs.
 
 ## Packages
 
@@ -32,9 +45,9 @@ Each band project adds as source folders `core/src/main/java`, `versions/shared/
 | `fr.palawi.chunklimits.core.alert` | `core/` | the alert line model, its texts, and the cooldown and server-wide cap |
 | `fr.palawi.chunklimits.core.action` | `core/` | the removal order, the action caps and the excess pass of one chunk and rule |
 | `fr.palawi.chunklimits.core.marker` | `core/` | the marker sets sent to each player and their end tick |
-| `fr.palawi.chunklimits.mc` | `versions/shared`, `versions/common-<mc>` | code that uses Minecraft classes: mod state, the server run's state and its counting (`LimitServer`, `ChunkScan`), staff alerts (`StaffAlerts`), the `/chunklimits` subcommands (`LimitCommands`), the permission check given by the loader, the target facts of blocks and entity types, `Game` (calls whose signature differs between Minecraft versions) |
-| `fr.palawi.chunklimits.mixin` | `versions/shared`, `versions/common-<mc>`, a band folder | mixins and accessor mixins, listed in `chunklimits.mixins.json` |
-| `fr.palawi.chunklimits.<loader>` | band folder, `versions/shared-fabric` | the loader entrypoint and its permission check |
+| `fr.palawi.chunklimits.mc` | `versions/shared`, `versions/since-<mc>` | code that uses Minecraft classes: mod state, the server run's state and its counting (`LimitServer`, `ChunkScan`), staff alerts (`StaffAlerts`), the `/chunklimits` subcommands (`LimitCommands`), the permission check given by the loader, the target facts of blocks and entity types, `Game` (calls whose signature differs between Minecraft versions) |
+| `fr.palawi.chunklimits.mixin` | every layer | mixins and accessor mixins, listed in the generated `chunklimits.mixins.json` |
+| `fr.palawi.chunklimits.<loader>` | `versions/shared-<loader>`, `versions/since-<mc>-<loader>` | the loader entrypoint and its permission check |
 
 ## Startup and command
 
@@ -58,16 +71,19 @@ Checked by the hook spike on NeoForge 1.21.1 (2026-12-08): with `-Dchunklimits.h
 
 Facts seen in the spike: `/give` adds an item entity and discards it at once; players also reach the entity add and removal hooks (the counting skips them, `RULE-02`). On NeoForge, players join through `addEntityWithoutEvent`, which does not pass through `addEntity`.
 
-The hooks are the same on 1.20.1, where these mixins differ because the game or the loader does:
+The hooks are the same on every version. These mixins differ because the game or the loader does:
 
-| Difference in 1.20.1 | Mixin |
-|---|---|
-| Commands run through `Commands.performCommand`, and datapack functions through `ServerFunctionManager.execute` without it | `CommandExecutionMixin` and `FunctionExecutionMixin`, in `versions/common-1.20.1` |
-| Forge moves the body of `MushroomCow.shear`, which a dispenser calls, to its own `shearInternal`, which a player's shears reach through `onSheared` | `MushroomCowMixin`, in the Forge band folder; the Fabric band has the one of the game's own method |
-| Only mobs can be on a lead, and the saved lead is a tag of the mob | `MobLeashAccessor`, in `versions/common-1.20.1` |
-| No `VehicleEntity` class: the boat has its own `destroy`, which drops it but does not remove it | `BoatInvoker` instead of `VehicleEntityInvoker`, in `versions/common-1.20.1` |
-| `updateRegistryTags` takes the registries as a parameter | `ReloadableServerResourcesMixin`, in `versions/common-1.20.1` |
-| No trial spawner (1.21) and no `/tick freeze` (1.20.3) | none |
+| From | Difference | Mixin |
+|---|---|---|
+| 1.20.1 | Commands run through `Commands.performCommand`, and datapack functions through `ServerFunctionManager.execute` without it | `CommandExecutionMixin` and `FunctionExecutionMixin`; from 1.20.3 the first covers both |
+| 1.20.1, Forge | Forge moves the body of `MushroomCow.shear`, which a dispenser calls, to its own `shearInternal`, which a player's shears reach through `onSheared` | `MushroomCowMixin` of `shared-forge` |
+| 1.20.1 | Only mobs can be on a lead, and the saved lead is a tag of the mob | `MobLeashAccessor`; from 1.21 `Leads` asks the game's `Leashable` |
+| 1.20.1 | The boat has its own `destroy`, which drops it but does not remove it | `BoatInvoker`; from 1.20.3 `VehicleEntityInvoker` |
+| 1.20.3 | Trial spawners, behind an experiment until 1.21 | `TrialSpawnerMixin` |
+| 1.21.2 | A sheared mooshroom goes through `convertTo`, as every other conversion | `MobMixin` covers it, no `MushroomCowMixin` |
+| 1.21.6 | A dried ghast is removed, then its ghastling is added: a refusal would destroy the block | `DriedGhastBlockMixin`, which lets it through |
+| 1.21.9 | A copper golem statue is removed, then its golem is added: the same | `WeatheringCopperGolemStatueBlockMixin` |
+| 26.3 | No `BedItem` class: a bed is a plain `BlockItem`, which `BlockItemMixin` covers | no `BedItemMixin` |
 
 The game has no public getter for the inventory of a horse (NeoForge adds one), so every band reads it through `AbstractHorseAccessor`, in `versions/shared`. On Fabric, players join through `addEntity`, like any entity.
 

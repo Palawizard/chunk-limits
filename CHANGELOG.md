@@ -4,6 +4,10 @@ All notable changes to Chunk Limits are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Added
+
+- Minecraft 26.1.2, 26.2 and 26.3 on Forge, NeoForge and Fabric, with the same rules, commands, alerts, markers and actions as the older versions. A ghastling that leaves its dried ghast and a copper golem freed from its statue are never refused, since the game has already removed the block.
+
 ## [0.2.0] - 2026-12-22
 
 Adds Fabric for Minecraft 1.20.1 and 1.21.1.

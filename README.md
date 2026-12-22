@@ -6,7 +6,7 @@
 
 ### Per-chunk limits on entities and blocks for Minecraft servers, with staff alerts
 
-[![Minecraft](https://img.shields.io/badge/Minecraft-1.20.1%20%7C%201.21.1-62B47A?logo=minecraft&logoColor=white)](docs/SUPPORT.md)
+[![Minecraft](https://img.shields.io/badge/Minecraft-1.20.1%20%7C%201.21.1%20%7C%2026.1.2%20to%2026.3-62B47A?logo=minecraft&logoColor=white)](docs/SUPPORT.md)
 [![Loader](https://img.shields.io/badge/Loader-Forge%20%7C%20NeoForge%20%7C%20Fabric-2d6a4f)](docs/SUPPORT.md)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -24,7 +24,7 @@ By default it only reports. Refusing new mobs, refusing blocks placed by players
 - Required on the server only. Vanilla clients join.
 - Adds no blocks, items or registry entries. No dependencies beyond the loader, not even Fabric API on Fabric.
 
-Paper and Spigot servers have plugins for this, such as ChunkSpawnerLimiter and Insights. Chunk Limits is a mod for modded servers. It is in beta, for Minecraft 1.20.1 on Forge and Fabric, and Minecraft 1.21.1 on NeoForge and Fabric. Newer versions are next.
+Paper and Spigot servers have plugins for this, such as ChunkSpawnerLimiter and Insights. Chunk Limits is a mod for modded servers. It is in beta, for Minecraft 26.1.2, 26.2 and 26.3 on Forge, NeoForge and Fabric, Minecraft 1.21.1 on NeoForge and Fabric, and Minecraft 1.20.1 on Forge and Fabric. The versions between 1.20.1 and 26.1.2 are next.
 
 ## Installation
 
@@ -65,7 +65,7 @@ Each action is off until you set its `enabled` to `true` under `actions` in the 
 | `removeEntities` | Every 60 s, and when a chunk loads, removes the entities over the limit. They drop what they carry, and vehicles, decorations and falling blocks drop as items. |
 | `removeBlocks` | In the same pass, breaks the blocks over the limit, highest first, with their drops and contents. |
 
-Removal is capped at 50 entities and 16 blocks a pass, and 20 actions a minute for the whole server. Removals are logged and reported to staff; refusals are only logged. The ender dragon and the wither are never refused or removed. Drops follow the `doEntityDrops` and `doTileDrops` game rules, except what a chest boat or a container minecart holds, which always drops.
+Removal is capped at 50 entities and 16 blocks a pass, and 20 actions a minute for the whole server. Removals are logged and reported to staff; refusals are only logged. The ender dragon and the wither are never refused or removed. Drops follow the `doEntityDrops` and `doTileDrops` game rules (`entity_drops` and `block_drops` on 26.x), except what a chest boat or a container minecart holds, which always drops.
 
 Before you turn removal on, note that:
 
