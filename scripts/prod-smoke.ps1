@@ -7,6 +7,8 @@ param(
     [string]$Loader,
     [switch]$SkipBuild,
     [switch]$Fresh,
+    # Another Fabric loader than the band's, to check the oldest one its metadata accepts.
+    [string]$FabricLoader,
     [int]$ServerPort = 25566,
     [int]$RconPort = 25576,
     [int]$TimeoutMinutes = 10
@@ -32,6 +34,7 @@ $versionSettings = Get-MinecraftVersionSettings $band.compileTarget
 
 $modProps = Get-ModProperties
 $bandProps = Get-BandProperties $loaderConfig
+if ($FabricLoader) { $bandProps['fabric_loader_version'] = $FabricLoader }
 $modId = $modProps['mod_id']
 $expectedLine = "[$modId] loaded on $Loader, band $BandId"
 $rconPassword = "$modId-smoke"
