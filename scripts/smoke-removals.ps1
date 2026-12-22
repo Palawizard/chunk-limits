@@ -193,11 +193,11 @@ function Invoke-SmokeRemovals {
 
     # Items named cq-throw throw as they drop (the test mod). A zombie holding one throws before it
     # leaves: it stays, tried once. A hopper holding one throws once it is air: it counts as broken,
-    # still drops its own item, and the log says part of what it held may be lost. Forge and NeoForge
-    # also log the exception where the test mod throws it.
+    # still drops its own item, and the log says part of what it held may be lost. NeoForge, and Forge
+    # before 1.21.6, also log the exception where the test mod throws it.
     Add-SmokeExpectedError "/ERROR\].* zombies: could not remove minecraft:zombie at minecraft:overworld $($x0 + 3) 200 $($z0 + 3): an error was thrown"
     Add-SmokeExpectedError "/ERROR\].* hoppers: broke minecraft:hopper at minecraft:overworld $($x0 + 13) 201 $($z0 + 13), .*but an error was thrown"
-    if ($Loader -ne 'fabric') { Add-SmokeExpectedError '/EVENTBUS\]: Exception caught during firing event: The test item cq-throw was dropped$' }
+    if ($Loader -eq 'neoforge' -or ($Loader -eq 'forge' -and $versionSettings.ForgeEventBusLogs)) { Add-SmokeExpectedError '/EVENTBUS\]: Exception caught during firing event: The test item cq-throw was dropped$' }
     $offset = Get-SmokeLogOffset
     Invoke-SmokeRcon -Command "kill @e[type=minecraft:item,x=$($x0 + 12),y=199,z=$($z0 + 12),dx=2,dy=4,dz=2]" | Out-Null
     $zombieItems = Get-SmokeEquipmentNbt $versionSettings @{ mainhand = Get-SmokeItemNbt $versionSettings 'minecraft:stick' -Name 'cq-throw'; head = Get-SmokeItemNbt $versionSettings 'minecraft:leather_helmet' } -Chances @{ mainhand = 2; head = 0 }
