@@ -16,14 +16,13 @@
 #     and a witch over limits of 0: the conversions are let through;
 #   - an iron golem built by a dispenser, a cod a dispenser empties from its bucket and a zombie that
 #     turns into a drowned are let through over limits of 0, as their blocks, bucket or old mob are
-#     used up; so is a pillager that joins a raid, which could not end without it; from the versions
-#     that have them, so are a ghastling that leaves its dried ghast and a copper golem that PlainBot
-#     frees from its statue with an axe.
+#     used up; so is a pillager that joins a raid, which could not end without it.
 # A reload to rules without the hoppers rule closes the hopper incidents, each logged, and answers
 # their number. In the same chunk: an armor stand placed by PlainBot and a boat from a dispenser are
 # let through over a limit of 0, a spawner spawns no cow (the pig riding each cow it makes is added
-# on its own), a trial spawner (from 1.21) spawns its breeze over a limit of 0, a wandering trader comes with
-# its llamas leashed over limits of 0, and breeding gives no baby. Over a reload, the cooldowns of the
+# on its own), a trial spawner (from 1.21) spawns its breeze over a limit of 0, and so do a ghastling that
+# leaves its dried ghast (from 1.21.6) and a copper golem PlainBot frees from its statue with an axe
+# (from 1.21.9), a wandering trader comes with its llamas leashed over limits of 0, and breeding gives no baby. Over a reload, the cooldowns of the
 # staff line and of the refusal line go on. A village generated for the test keeps its villagers with
 # a limit of 0. The removal scenarios are in smoke-removals.ps1.
 # Works on Windows PowerShell 5.1 and on PowerShell 7.
@@ -45,15 +44,10 @@ $denyRules = @'
     {"name": "golems", "kind": "entities", "targets": ["minecraft:iron_golem"], "limit": 0},
     {"name": "cods", "kind": "entities", "targets": ["minecraft:cod"], "limit": 0},
     {"name": "drowned", "kind": "entities", "targets": ["minecraft:drowned"], "limit": 0},
-    {"name": "ghastlings", "kind": "entities", "targets": ["minecraft:happy_ghast"], "limit": 0},
-    {"name": "coppers", "kind": "entities", "targets": ["minecraft:copper_golem"], "limit": 0},
     {"name": "pillagers", "kind": "entities", "targets": ["minecraft:pillager"], "limit": 0}
   ]
 }
 '@
-# The mod warns about a target the game does not know.
-if (-not $versionSettings.DriedGhast) { $denyRules = $denyRules -replace '(?m)^.*"ghastlings".*\r?\n', '' }
-if (-not $versionSettings.CopperGolem) { $denyRules = $denyRules -replace '(?m)^.*"coppers".*\r?\n', '' }
 
 function Move-SmokeBot {
     # Teleports a client and waits until the server accepts its item uses again; the position as the
@@ -264,23 +258,14 @@ function Invoke-SmokeDenials {
     Invoke-SmokeRcon -Command 'fill 4202 200 4002 4204 208 4008 minecraft:air' -Pattern 'Successfully filled' | Out-Null
     Invoke-SmokeRcon -Command 'fill 4193 200 4008 4195 203 4010 minecraft:air' -Pattern 'Successfully filled' | Out-Null
     Write-Host '  an iron golem and a cod from dispensers, a zombie turned drowned and a raider were let through over limits of 0'
-    $rules = 'frogs', 'piglins', 'witches', 'golems', 'cods', 'drowned', 'pillagers'
-    if ($versionSettings.DriedGhast) {
-        Invoke-SmokeDriedGhast
-        $rules += 'ghastlings'
-    }
-    if ($versionSettings.CopperGolem) {
-        Invoke-SmokeCopperGolem
-        $rules += 'coppers'
-    }
     # The next config closes the incidents still open and says how many: these end on their own first.
-    foreach ($rule in $rules) {
+    foreach ($rule in 'frogs', 'piglins', 'witches', 'golems', 'cods', 'drowned', 'pillagers') {
         Wait-SmokeLog -Pattern "\[Chunk Limits\] #\d+ $rule closed at 0/0 in minecraft:overworld chunk 262 250" | Out-Null
     }
 }
 
 function Invoke-SmokeDriedGhast {
-    # In the chunk of Invoke-SmokeDenials, with its rules. A command would let the ghastling through: the
+    # In the chunk of Invoke-SmokeDenialSources, with its rules. A command would let the ghastling through: the
     # test mod gives the soaked block its tick outside of one.
     $offset = Get-SmokeLogOffset
     Invoke-SmokeRcon -Command 'setblock 4198 200 4003 minecraft:dried_ghast[hydration=3,waterlogged=true]' -Pattern 'Changed the block' | Out-Null
@@ -293,7 +278,7 @@ function Invoke-SmokeDriedGhast {
 }
 
 function Invoke-SmokeCopperGolem {
-    # In the chunk of Invoke-SmokeDenials, with its rules and PlainBot at 4200 4008.
+    # In the chunk of Invoke-SmokeDenialSources, with its rules and PlainBot at 4200 4008.
     $offset = Get-SmokeLogOffset
     Invoke-SmokeRcon -Command 'setblock 4201 200 4010 minecraft:copper_golem_statue' -Pattern 'Changed the block' | Out-Null
     Invoke-SmokeRcon -Command 'item replace entity PlainBot weapon.mainhand with minecraft:iron_axe' -Pattern '^Replaced (a|1) slot' | Out-Null
@@ -315,6 +300,8 @@ $sourceRules = @'
     {"name": "boats", "kind": "entities", "targets": ["minecraft:boat"], "limit": 0},
     {"name": "villagers", "kind": "entities", "targets": ["minecraft:villager", "minecraft:zombie_villager"], "limit": 0},
     {"name": "breezes", "kind": "entities", "targets": ["minecraft:breeze"], "limit": 0},
+    {"name": "ghastlings", "kind": "entities", "targets": ["minecraft:happy_ghast"], "limit": 0},
+    {"name": "coppers", "kind": "entities", "targets": ["minecraft:copper_golem"], "limit": 0},
     {"name": "traders", "kind": "entities", "targets": ["minecraft:wandering_trader"], "limit": 0},
     {"name": "llamas", "kind": "entities", "targets": ["minecraft:trader_llama"], "limit": 0}
   ]
@@ -323,6 +310,8 @@ $sourceRules = @'
 $sourceRules = $sourceRules.Replace('"minecraft:boat"', "`"minecraft:$(Get-SmokeBoatType $versionSettings)`"")
 # The mod warns about a target the game does not know.
 if (-not $versionSettings.TrialSpawner) { $sourceRules = $sourceRules -replace '(?m)^.*"breezes".*\r?\n', '' }
+if (-not $versionSettings.DriedGhast) { $sourceRules = $sourceRules -replace '(?m)^.*"ghastlings".*\r?\n', '' }
+if (-not $versionSettings.CopperGolem) { $sourceRules = $sourceRules -replace '(?m)^.*"coppers".*\r?\n', '' }
 
 function Wait-SmokeRefusal {
     # Waits for a refusal line of the rule in the chunk after $Offset.
@@ -411,6 +400,8 @@ function Invoke-SmokeDenialSources {
     Write-Host '  a spawner at the limit spawned no cow, and the pigs riding them were added on their own'
 
     if ($versionSettings.TrialSpawner) { Invoke-SmokeTrialSpawner }
+    if ($versionSettings.DriedGhast) { Invoke-SmokeDriedGhast }
+    if ($versionSettings.CopperGolem) { Invoke-SmokeCopperGolem }
 
     # The game's wandering trader spawner, near one of the clients: llamas leashed to a refused
     # trader would drop their leads. Trader and llamas are let through over limits of 0.
