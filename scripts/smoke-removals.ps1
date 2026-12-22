@@ -105,6 +105,8 @@ function Invoke-SmokeRemovals {
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'cows' -Count 40
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'minecarts' -Count 1
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'zombies' -Count 1
+    $overworld = [regex]::Match((Invoke-SmokeRcon -Command 'chunklimits list'), '#(\d+) \S+ \d+/\d+ [^#]*minecraft:overworld').Groups[1].Value
+    if (-not $overworld) { throw 'No open incident of the overworld in the first page of the list.' }
     # Above the ground hoppers, away from the drops checked below; its nether star falls into a hopper.
     Invoke-SmokeRcon -Command "summon minecraft:wither $($x0 + 13).5 203 $($z0 + 1).5 {NoAI:1b}" -Pattern 'Summoned' | Out-Null
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'withers' -Count 1
@@ -126,8 +128,16 @@ function Invoke-SmokeRemovals {
     Send-SmokeBotRun -Name 'StaffBot' -Command "chunklimits tp $water"
     Wait-JoinBotLog -Name 'StaffBot' -Pattern "chat: The server refused the teleport to incident #$water in minecraft:the_end"
     if ((Get-JoinBotLog $serverDir 'StaffBot') -match "Teleported to incident #$water ") { throw 'StaffBot was told that a cancelled teleport succeeded.' }
-    Invoke-SmokeRcon -Command 'tag StaffBot remove cq_stay' -Pattern 'Removed tag' | Out-Null
     Write-Host '  a tp to another dimension that another mod cancels was answered as refused'
+    # From 1.21.2, Forge and NeoForge ask other mods about a teleport inside a dimension too.
+    if ($Loader -ne 'fabric' -and $versionSettings.TeleportEventInDimension) {
+        $here = Invoke-SmokeRcon -Command 'data get entity StaffBot Pos' -Pattern 'entity data'
+        Send-SmokeBotRun -Name 'StaffBot' -Command "chunklimits tp $overworld"
+        Wait-JoinBotLog -Name 'StaffBot' -Pattern "chat: The server refused the teleport to incident #$overworld in minecraft:overworld"
+        if ((Invoke-SmokeRcon -Command 'data get entity StaffBot Pos' -Pattern 'entity data') -ne $here) { throw 'StaffBot moved during a teleport told as refused.' }
+        Write-Host '  so was a tp inside the dimension'
+    }
+    Invoke-SmokeRcon -Command 'tag StaffBot remove cq_stay' -Pattern 'Removed tag' | Out-Null
 
     Add-SmokeExpectedError '/WARN\].*could not break minecraft:water at minecraft:the_end '
     $offset = Get-SmokeLogOffset

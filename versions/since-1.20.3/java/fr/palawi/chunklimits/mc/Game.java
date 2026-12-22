@@ -19,9 +19,12 @@ public final class Game {
         return player.hasPermissions(opLevel);
     }
 
-    /** Moves a player to another place, in any level. */
-    static void teleport(ServerPlayer player, ServerLevel level, double x, double y, double z, float yaw, float pitch) {
+    /** Moves a player to another place, in any level; false when another mod cancelled it. */
+    static boolean teleport(
+            ServerPlayer player, ServerLevel level, double x, double y, double z, float yaw, float pitch) {
         player.teleportTo(level, x, y, z, yaw, pitch);
+        // The game does not say that a change of dimension was cancelled.
+        return player.level() == level;
     }
 
     /** The y above the highest motion-blocking block of a column, its chunk loaded first. */

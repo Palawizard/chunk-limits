@@ -219,9 +219,7 @@ public final class LimitCommands {
         }
         TeleportSpot spot = TeleportSpot.of(incident);
         int y = spot.onSurface() ? Game.surface(level, spot.x(), spot.z()) : spot.y();
-        teleport(player, level, spot.x() + 0.5, y, spot.z() + 0.5);
-        // Another mod can cancel a change of dimension, and the game does not say so.
-        if (player.level() != level) {
+        if (!teleport(player, level, spot.x() + 0.5, y, spot.z() + 0.5)) {
             fail(context, ChatComponents.of(CommandLines.notTeleported(incident)));
             return 0;
         }
@@ -229,15 +227,15 @@ public final class LimitCommands {
         return 1;
     }
 
-    /** Moves a player to another place, in any level, keeping where they look. */
-    private static void teleport(ServerPlayer player, ServerLevel level, double x, double y, double z) {
+    /** Moves a player to another place, in any level, keeping where they look; false when another mod cancelled it. */
+    private static boolean teleport(ServerPlayer player, ServerLevel level, double x, double y, double z) {
         float yaw = player.getYRot();
         float pitch = player.getXRot();
         // A sleeping player would be put back beside the bed on waking up. Waking turns them to it.
         if (player.isSleeping()) {
             player.stopSleepInBed(true, true);
         }
-        Game.teleport(player, level, x, y, z, yaw, pitch);
+        return Game.teleport(player, level, x, y, z, yaw, pitch);
     }
 
     private static int show(CommandContext<CommandSourceStack> context, int id) throws CommandSyntaxException {
