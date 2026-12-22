@@ -22,10 +22,11 @@ def layers = { File root ->
     // without a word.
     def loader = '-(forge|neoforge|fabric)'
     def bands = new groovy.json.JsonSlurper().parse(rootProject.file('../version-matrix.json')).bands
-    def known = bands.collectMany { [it.compileTarget] + it.loaders.values().collectMany { (it.patches ?: [:]).keySet() } }
-    def version = "(${known.unique()*.replace('.', '\\.').join('|')})"
+    def patches = bands*.loaders*.values().flatten().collectMany { (it.patches ?: [:]).keySet() }
+    def any = { Collection<String> versions -> "(${versions.toUnique()*.replace('.', '\\.').join('|')})" }
+    def changed = any(bands*.compileTarget + patches)
     def unknown = root.listFiles().findAll { it.directory && !it.name.startsWith('.') }*.name
-            .findAll { !(it ==~ /shared($loader)?|since-$version($loader)?|$version$loader|join-bot|build|bin/) }
+            .findAll { !(it ==~ /shared($loader)?|since-${changed}($loader)?|${any(bands*.compileTarget)}$loader|join-bot|build|bin/) }
     if (unknown) throw new GradleException("${root}: ${unknown.join(', ')} is neither a layer nor a band.")
     def since = root.listFiles().findAll { it.directory && it.name ==~ /since-.+/ }
             .collect { [dir: it, mc: it.name.tokenize('-')[1], loader: it.name.tokenize('-')[2]] }
