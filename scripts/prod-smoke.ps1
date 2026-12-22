@@ -203,6 +203,7 @@ function Invoke-Server {
     $scenarioError = $null
     $killed = $false
     $killError = $null
+    $forgeHang = $false
     $script:serverProcess = $process
     $script:expectedErrors = New-Object System.Collections.Generic.List[string]
     try {
@@ -231,6 +232,17 @@ function Invoke-Server {
     } finally {
         if (-not $process.HasExited) {
             $killed = $true
+            if ($stopSent) {
+                # What keeps a server that was told to stop from exiting; no dump is no reason to fail.
+                $jcmd = Join-Path (Split-Path -Parent $JavaExe) 'jcmd'
+                try { $threadDump = (Invoke-NativeCapture -FilePath $jcmd -Arguments @("$($process.Id)", 'Thread.print', '-l')).Output }
+                catch { $threadDump = "no thread dump: $($_.Exception.Message)" }
+                # Forge for 1.21.9 sometimes leaves the watcher of forge-common.toml running, without any mod
+                # too, and its last version (59.0.5) still does: the server saved the world but never exits.
+                $forgeHang = $Loader -eq 'forge' -and $Minecraft -eq '1.21.9' -and (Test-ForgeWatcherHang $threadDump)
+                if ($forgeHang) { Write-Host '  only the config watcher of Forge 59 keeps the server running, a known bug of Forge' }
+                else { Write-Host $threadDump }
+            }
             Write-Host '  server still running, killing it'
             try { $process.Kill($true) }
             catch {
@@ -252,6 +264,7 @@ function Invoke-Server {
     }
     $exitCode = $null
     if ($process.HasExited) { $exitCode = $process.ExitCode }
+    if ($forgeHang) { $killed = $false; $exitCode = 0 }
     $verdict = Get-SmokeVerdict -Log $log -ModId $modId -ExpectedLine $expectedLine -Started $started `
         -StopSent $stopSent -Killed $killed -ExitCode $exitCode -LastRconError $lastRconError `
         -TimeoutMinutes $TimeoutMinutes -StdoutPath $stdout -StderrPath $stderr -ExpectedModError $script:expectedErrors.ToArray() `

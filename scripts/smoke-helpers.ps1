@@ -119,6 +119,16 @@ function Get-SmokeVerdict {
     return @{ Problems = $problems.ToArray(); LoadedLine = $loadedLine }
 }
 
+function Test-ForgeWatcherHang {
+    # Whether the config file watcher of Forge is the only thread that keeps the server running: in the
+    # thread dump, one pool thread that waits for a scheduled task, and no other non-daemon thread.
+    param([string]$ThreadDump)
+    $threads = @([regex]::Matches($ThreadDump, '(?m)^"(?<name>[^"]+)" #\d+ (?!.*\bdaemon\b)[^\r\n]*(\r?\n(?!\r?\n)[^\r\n]+)*') |
+            Where-Object { $_.Groups['name'].Value -ne 'DestroyJavaVM' })
+    return $threads.Count -eq 1 -and $threads[0].Groups['name'].Value -match '^pool-\d+-thread-1$' -and
+        $threads[0].Value -match 'ScheduledThreadPoolExecutor\$DelayedWorkQueue\.take'
+}
+
 function Stop-ProcessTree {
     param([System.Diagnostics.Process]$Process)
     if ($Process.HasExited) { return }

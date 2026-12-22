@@ -197,6 +197,16 @@ try {
     Test-OneProblem @{ SavedPattern = 'RCON Listener halted' } '*did not finish saving*' 'Get-SmokeVerdict looks for the save line of the Minecraft version'
     Test-OneProblem @{ Log = "$bootLog$stamp [Server thread/ERROR] [minecraft/MinecraftServer]: Exception stopping the server" } '*did not finish saving*' 'Get-SmokeVerdict fails a save that threw'
     Test-OneProblem @{ Log = "$stamp [IO-Worker-1/ERROR] [minecraft/IOWorker]: Failed to store chunk [3, 4]`n$bootLog" } '*lost a chunk: *Failed to store chunk*' 'Get-SmokeVerdict fails a boot that could not save a chunk'
+    # Threads of a real Forge 59.0.5 server that did not exit after its stop command (2026-12-22).
+    $stopThreads = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'fixtures/forge-1.21.9-stop-threads.txt') -Raw
+    Assert-That (Test-ForgeWatcherHang $stopThreads) 'Test-ForgeWatcherHang knows a server kept by the config watcher of Forge'
+    foreach ($newline in "`n", "`r`n") {
+        $modThread = "$($stopThreads -replace "`r?`n", $newline)$newline`"chunklimits-worker`" #99 prio=5 os_prio=0 waiting on condition$newline"
+        Assert-That (-not (Test-ForgeWatcherHang $modThread)) 'Test-ForgeWatcherHang refuses a server that another thread keeps too'
+    }
+    Assert-That (-not (Test-ForgeWatcherHang $stopThreads.Replace('DelayedWorkQueue.take', 'DelayedWorkQueue.poll'))) 'Test-ForgeWatcherHang refuses a pool thread that waits for something else'
+    Assert-That (-not (Test-ForgeWatcherHang 'no thread dump: jcmd not found')) 'Test-ForgeWatcherHang refuses a missing thread dump'
+
     # Lines of a real smoke boot (Fabric 26.3, 2026-12-22): the world is saved at the start too.
     $log263 = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'fixtures/fabric-26.3-boot.log') -Raw
     foreach ($minecraft in '26.2', '26.3') {
