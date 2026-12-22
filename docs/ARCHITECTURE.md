@@ -8,15 +8,17 @@ versions/
   version-matrix.json         bands, loaders, Java and Gradle versions
   shared/band.gradle          build logic applied by every band
   shared/java/                code compiled into every band (mod state, command, mixins)
+  shared-<loader>/            code, resources and build logic of every band of one loader (Fabric)
   common-<mc>/java/           code compiled into the bands of one Minecraft version
   <mc>-<loader>/              one standalone Gradle project per band and loader
 testmod/join-bot/             headless vanilla client used by the smoke test
 testmod/shared/java/          commands of the dev-only test mod (cqtest), compiled for every band
-testmod/<mc>-<loader>/        entrypoint and metadata of the test mod, per band
+testmod/shared-<loader>/      entrypoint, mixins and metadata of the test mod for one loader (Fabric)
+testmod/<mc>-<loader>/        what the test mod needs in one band; its entrypoint too on Forge and NeoForge
 scripts/                      build, smoke and check scripts (PowerShell 5.1 and 7)
 ```
 
-Each band project adds `core/src/main/java`, `versions/shared/java` and its `versions/common-<mc>/java` as source folders, so the same code is compiled against each band's Minecraft. Only the loader entrypoint lives in the band folder.
+Each band project adds as source folders `core/src/main/java`, `versions/shared/java`, its `versions/common-<mc>/java` and `versions/shared-<loader>` when it exists, so the same code is compiled against each band's Minecraft. The loader entrypoint lives in the band folder on Forge and NeoForge, and in `versions/shared-fabric` on Fabric. `band.gradle` finds the band in `version-matrix.json` by its Minecraft version and generates `BandInfo`, the band id and loader, which the Fabric entrypoint logs.
 
 ## Packages
 
@@ -31,12 +33,12 @@ Each band project adds `core/src/main/java`, `versions/shared/java` and its `ver
 | `fr.palawi.chunklimits.core.action` | `core/` | the removal order, the action caps and the excess pass of one chunk and rule |
 | `fr.palawi.chunklimits.core.marker` | `core/` | the marker sets sent to each player and their end tick |
 | `fr.palawi.chunklimits.mc` | `versions/shared`, `versions/common-<mc>` | code that uses Minecraft classes: mod state, the server run's state and its counting (`LimitServer`, `ChunkScan`), staff alerts (`StaffAlerts`), the `/chunklimits` subcommands (`LimitCommands`), the permission check given by the loader, the target facts of blocks and entity types, `Game` (calls whose signature differs between Minecraft versions) |
-| `fr.palawi.chunklimits.mixin` | `versions/shared`, `versions/common-<mc>`, the Forge band folder | mixins and accessor mixins, listed in `chunklimits.mixins.json` |
-| `fr.palawi.chunklimits.<loader>` | band folder | the loader entrypoint and its permission check |
+| `fr.palawi.chunklimits.mixin` | `versions/shared`, `versions/common-<mc>`, a band folder | mixins and accessor mixins, listed in `chunklimits.mixins.json` |
+| `fr.palawi.chunklimits.<loader>` | band folder, `versions/shared-fabric` | the loader entrypoint and its permission check |
 
 ## Startup and command
 
-The loader builds the entrypoint (`ChunkLimitsNeoForge`, `ChunkLimitsForge`), which passes the mod version, the loader's config folder and its permission check to `ChunkLimitsMod` and logs `[chunklimits] loaded on <loader>, band <band>`. `CommandsMixin` injects at the end of the `Commands` constructor and registers `/chunklimits` on the dispatcher, the same way on every loader.
+The loader builds the entrypoint (`ChunkLimitsNeoForge`, `ChunkLimitsForge`, `ChunkLimitsFabric`), which passes the mod version, the loader's config folder and its permission check to `ChunkLimitsMod` and logs `[chunklimits] loaded on <loader>, band <band>`. `CommandsMixin` injects at the end of the `Commands` constructor and registers `/chunklimits` on the dispatcher, the same way on every loader.
 
 `MinecraftServerMixin` makes the server run's state, `LimitServer`, at the head of `MinecraftServer.loadLevel`, before any level loads a chunk: it reads the config with `Config.startup` (an error, a write failure of the defaults included, is logged and the defaults are used), builds the matchers, the incident registry and the recount schedule, ticks them at the head of `tickServer`, and drops them at the end of `stopServer`. `ReloadableServerResourcesMixin` clears the matcher caches after `updateRegistryTags`, which a datapack reload runs. The hooks call `LimitServer` only on the server thread; a change made from another thread is fixed by the next recount.
 
@@ -56,17 +58,18 @@ Checked by the hook spike on NeoForge 1.21.1 (2026-12-08): with `-Dchunklimits.h
 
 Facts seen in the spike: `/give` adds an item entity and discards it at once; players also reach the entity add and removal hooks (the counting skips them, `RULE-02`). On NeoForge, players join through `addEntityWithoutEvent`, which does not pass through `addEntity`.
 
-The hooks are the same on Forge 1.20.1, where these mixins differ because the game or the loader does:
+The hooks are the same on 1.20.1, where these mixins differ because the game or the loader does:
 
 | Difference in 1.20.1 | Mixin |
 |---|---|
 | Commands run through `Commands.performCommand`, and datapack functions through `ServerFunctionManager.execute` without it | `CommandExecutionMixin` and `FunctionExecutionMixin`, in `versions/common-1.20.1` |
-| Forge moves the body of `MushroomCow.shear`, which a dispenser calls, to its own `shearInternal`, which a player's shears reach through `onSheared` | `MushroomCowMixin`, in the Forge band folder |
+| Forge moves the body of `MushroomCow.shear`, which a dispenser calls, to its own `shearInternal`, which a player's shears reach through `onSheared` | `MushroomCowMixin`, in the Forge band folder; the Fabric band has the one of the game's own method |
 | Only mobs can be on a lead, and the saved lead is a tag of the mob | `MobLeashAccessor`, in `versions/common-1.20.1` |
-| The inventory of a horse has no public getter | `AbstractHorseAccessor`, in `versions/common-1.20.1` |
 | No `VehicleEntity` class: the boat has its own `destroy`, which drops it but does not remove it | `BoatInvoker` instead of `VehicleEntityInvoker`, in `versions/common-1.20.1` |
 | `updateRegistryTags` takes the registries as a parameter | `ReloadableServerResourcesMixin`, in `versions/common-1.20.1` |
 | No trial spawner (1.21) and no `/tick freeze` (1.20.3) | none |
+
+The game has no public getter for the inventory of a horse (NeoForge adds one), so every band reads it through `AbstractHorseAccessor`, in `versions/shared`. On Fabric, players join through `addEntity`, like any entity.
 
 ## Rules
 
@@ -102,11 +105,11 @@ In the band, `LimitServer` logs each incident when it opens and closes, then han
 
 ## Permissions
 
-`Permission` (core) lists the nodes of `PERM-01` with the op level each falls back to: 2, and 3 for `command.reload`. The loader gives a `PermissionCheck` to `ChunkLimitsMod`. On NeoForge and Forge, `NeoForgePermissions` and `ForgePermissions` make one boolean `PermissionNode` per node, add them on `PermissionGatherEvent.Nodes`, whose default resolver is the op level, and ask `PermissionAPI.getPermission`, so a permission mod such as LuckPerms decides. `PermissionCheck.OP_LEVELS` is the check for a loader with no permission API.
+`Permission` (core) lists the nodes of `PERM-01` with the op level each falls back to: 2, and 3 for `command.reload`. The loader gives a `PermissionCheck` to `ChunkLimitsMod`. On NeoForge and Forge, `NeoForgePermissions` and `ForgePermissions` make one boolean `PermissionNode` per node, add them on `PermissionGatherEvent.Nodes`, whose default resolver is the op level, and ask `PermissionAPI.getPermission`, so a permission mod such as LuckPerms decides. On Fabric, `ChunkLimitsFabric` looks for the mod `fabric-permissions-api-v0`: when a permission mod brings it, `FabricPermissions` asks `Permissions.check` with the op level as the default, and the class is not loaded otherwise; without it, `PermissionCheck.OP_LEVELS` is the check (ADR-006).
 
 ## Commands
 
-`LimitCommands` registers `/chunklimits` and its subcommands. The root needs one of the command nodes and answers the mod version; each subcommand needs its own node, asked through the loader's `PermissionCheck` for a player and through the node's op level for any other source (console, RCON, command block, command block minecart). Brigadier checks a node against the source the command started from, so `/execute as @e[type=cow] run chunklimits ...` is still decided by the player who typed it. The text of every answer is built in the core by `CommandLines`, as `AlertLine`s, so it is tested without a server.
+`LimitCommands` registers `/chunklimits` and its subcommands. The root needs one of the command nodes and answers the mod version; each subcommand needs its own node, asked through the loader's `PermissionCheck` for a player and through the node's op level for any other source (console, RCON, command block, command block minecart). Brigadier checks a node against the source the command started from, so `/execute as @e[type=cow] run chunklimits ...` is still decided by the player who typed it. The text of every answer is built in the core by `CommandLines`, as `AlertLine`s, so it is tested without a server. Over RCON, the lines of an answer are sent as one message with line breaks, because the game sticks separate messages together (Forge and NeoForge separate them).
 
 - `status`: mod version, whether the config file was read at startup or the defaults are in use and why, rule count, loaded chunks counted, open and kept incidents.
 - `list [page]`: the kept incidents, newest first, 10 per page, each with its copyable position and a teleport button.

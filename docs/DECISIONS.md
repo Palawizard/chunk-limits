@@ -65,3 +65,18 @@ Status: Accepted (2026-12-16). Amends ADR-001.
 Context: Modrinth withheld the project from its public listing in December 2026. A release that still published there would send files nobody can find, or stop on a project it cannot read.
 
 Decision: a `v<version>` tag creates the GitHub release and publishes to CurseForge. The workflow has no Modrinth job, variable or token any more.
+
+## ADR-006: Fabric permissions and the versions before 1.0.0
+
+Status: Accepted (2026-12-22). Completes ADR-001 and ADR-003.
+
+Context: the SPEC left two questions open. Fabric has no permission API of its own, and the mod takes no runtime dependency. The versions between 1.20.1 and 1.21.1, and from 1.21.5 to 1.21.11, had no date.
+
+Decision:
+
+- On Fabric, the mod looks for fabric-permissions-api (mod id `fabric-permissions-api-v0`) at startup. When a mod on the server brings it, as LuckPerms does, the nodes of `PERM-01` go through it. Otherwise the op levels decide, 2 and 3. The API is only a compile-time dependency.
+- Every version from 1.20.2 to 1.21.11 gets a band before 1.0.0, after 26.x, on each loader that has a stable build for it.
+
+Options considered: op levels only on Fabric, which would leave LuckPerms users unable to give a node to staff who are not operators; bundling the API in the JAR, one more copy to update; the intermediate versions after 1.0.0.
+
+Consequences: the smoke test runs the Fabric servers both ways, without the API and with it. 1.0.0 waits for the last band.

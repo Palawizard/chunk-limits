@@ -4,6 +4,10 @@ All notable changes to Chunk Limits are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Added
+
+- Fabric for Minecraft 1.20.1 and 1.21.1, with the same rules, commands, alerts, markers and actions as the other loaders. Fabric API is not needed. Permission nodes work with the mods that bring fabric-permissions-api, such as LuckPerms; without one, op levels decide.
+
 ## [0.1.1] - 2026-12-18
 
 Adds Minecraft 1.20.1 on Forge, and fixes removals, alerts and teleports on both loaders.

@@ -77,7 +77,7 @@ Farms and builds that pile up entities or block entities in one chunk (hundreds 
 
 ### Permissions (PERM)
 
-- `PERM-01`: (names changed from `chunkquota` and Chunk Quota on 2026-12-14, ADR-004) nodes `chunklimits.alerts`, `chunklimits.command.<subcommand>` and `chunklimits.bypass`. When no permission mod defines a node, the default is op level 2, and op level 3 for `reload`. On Forge and NeoForge the nodes go through the loader's `PermissionAPI` (registered on `PermissionGatherEvent.Nodes` with an op-level default), so LuckPerms and other handlers decide. Verification: smoke test, a player without op gets no alert, cannot run `tp`, and is refused by `DENY-02`; with op level 2 they can and are not refused.
+- `PERM-01`: (names changed from `chunkquota` and Chunk Quota on 2026-12-14, ADR-004) nodes `chunklimits.alerts`, `chunklimits.command.<subcommand>` and `chunklimits.bypass`. When no permission mod defines a node, the default is op level 2, and op level 3 for `reload`. On Forge and NeoForge the nodes go through the loader's `PermissionAPI` (registered on `PermissionGatherEvent.Nodes` with an op-level default), so LuckPerms and other handlers decide. On Fabric they go through fabric-permissions-api when a mod on the server brings it, as LuckPerms does, and through the op levels otherwise (2026-12-22, ADR-006). Verification: smoke test, a player without op gets no alert, cannot run `tp`, and is refused by `DENY-02`; with op level 2 they can and are not refused.
 
 ### Messages to players (MSG)
 
@@ -90,7 +90,7 @@ Farms and builds that pile up entities or block entities in one chunk (hundreds 
 ### Release (REL)
 
 - `REL-01`: 0.1.0 ships for NeoForge 1.21.1, and 0.1.1 adds Forge 1.20.1 (decided on 2026-12-07); one file per band and loader, released by a `v<version>` tag to GitHub and CurseForge (Modrinth dropped on 2026-12-16, ADR-005), with vanilla clients able to join. Verification: the release run, the CurseForge page, and the join bot (`testmod/join-bot`) joining a server running the release JAR.
-- `REL-02`: later releases before 1.0.0 add Fabric 1.20.1 and 1.21.1, then 26.x up to the latest release. Verification: the release run of each.
+- `REL-02`: later releases before 1.0.0 add Fabric 1.20.1 and 1.21.1, then 26.x up to the latest release and the versions from 1.20.2 to 1.21.11 (2026-12-22, ADR-006), on each loader that has a stable build for them. Verification: the release run of each.
 
 ## Constraints
 
@@ -112,5 +112,4 @@ Farms and builds that pile up entities or block entities in one chunk (hundreds 
 
 ## Open questions
 
-- Fabric bands: detect a permission API mod at runtime, or op levels only?
-- Intermediate bands 1.20.2 to 1.21.11: ported before 1.0.0, or only the bands of `REL-02`?
+None.
