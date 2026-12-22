@@ -92,7 +92,7 @@ Decision:
 - The code common to every band is written for the oldest version, 1.20.1. A file that a version changes gets a new copy in `versions/since-<mc>`, used from that version until a later copy replaces it. The same goes for a loader with `versions/shared-<loader>` and `versions/since-<mc>-<loader>`, and for the test mod.
 - Classes that Mojang renamed or moved are listed in `versions/renames.json` and replaced when the sources are generated.
 - The mixin config is generated from the mixin classes of the band.
-- Each band stays a standalone Gradle project with its own JAR, which declares the one Minecraft patch it passed the smoke test on. The whole smoke suite runs on every band; the checks a version cannot run are listed in TESTING.md.
+- Each band stays a standalone Gradle project with its own JAR, which declares only the Minecraft patches it passed the smoke test on. The whole smoke suite runs on every band; the checks a version cannot run are listed in TESTING.md.
 - A Fabric band asks for the loader version that the current Fabric API of its Minecraft version needs, since almost every server has it.
 
 Options considered: a preprocessor with version comments in the code (Stonecutter, Manifold), which puts a tool and a second syntax in every file; one branch per Minecraft version, where each fix is merged fifteen times; one JAR per loader for a range of versions through reflection, which the smoke test could not prove for each patch without running on it anyway.
