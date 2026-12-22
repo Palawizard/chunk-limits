@@ -7,7 +7,7 @@ import java.util.Locale;
 /**
  * The world changes the smoke test checks on the client side, each turned into one log line:
  * entities added, given their data and removed, block updates, and inventory slot updates. Layouts
- * are those of the 1.20.1 and 1.21.1 packets, which only differ in how an item is written
+ * are the same from 1.20.1 to 26.3 for what is read here, but for how an item is written
  * ({@link JoinBotProfile#itemHasNbt}) ({@code ClientboundAddEntityPacket},
  * {@code ClientboundSetEntityDataPacket}, {@code ClientboundRemoveEntitiesPacket},
  * {@code ClientboundBlockUpdatePacket}, {@code ClientboundSectionBlocksUpdatePacket},
@@ -122,7 +122,7 @@ final class JoinBotWorld {
             }
             int id = JoinBot.readVarInt(packet);
             int count = packet.readByte();
-            JoinBotText.skipItemNbt(packet);
+            JoinBotText.skipItemNbt(packet, profile.itemNbtHasName());
             return new Item(id, count, true);
         }
         int count = JoinBot.readVarInt(packet);
