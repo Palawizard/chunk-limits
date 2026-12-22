@@ -121,6 +121,12 @@ try {
     # CI shells end with 'exit $LASTEXITCODE': the 3 above must not become the script's result.
     $global:LASTEXITCODE = 0
 
+    $rangeBand = '{"compileTarget": "1.21.8", "loaders": {"forge": {"patches": {"1.21.6": "56.0.9", "1.21.7": "57.0.3"}},' +
+        '"fabric": {"patches": {"1.21.7": "0.20.1"}}, "neoforge": {"path": "p"}}}' | ConvertFrom-Json
+    Assert-That ((Get-DeclaredRange $rangeBand 'forge') -eq '[1.21.6,1.21.8]') 'Get-DeclaredRange spans the patches of a Forge JAR'
+    Assert-That ((Get-DeclaredRange $rangeBand 'fabric') -eq '>=1.21.7 <=1.21.8') 'Get-DeclaredRange writes them as Fabric does'
+    Assert-That ((Get-DeclaredRange $rangeBand 'neoforge') -eq '[1.21.8]') 'Get-DeclaredRange gives one patch without others'
+
     $firstBand = @((Get-VersionMatrix).bands)[0].id
     Assert-That ($null -eq (Get-ErrorMessage { Assert-BandSelection })) 'Assert-BandSelection accepts no filter'
     Assert-That ((Get-ErrorMessage { Assert-BandSelection -OnlyBands @('nope') }) -like 'Unknown band*') 'Assert-BandSelection refuses an unknown band'
