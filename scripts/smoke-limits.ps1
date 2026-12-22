@@ -217,6 +217,7 @@ function Invoke-SmokeStarterRules {
     Invoke-SmokeRcon -Command 'cqtest asfake chunklimits status' -Pattern '^asfake refused$' | Out-Null
     # Each line of an answer stays on its own line, and so do two answers to one command.
     Invoke-SmokeRcon -Command 'execute as @a at @s run chunklimits here' -Pattern '(?m)^hoppers \d+/48\s[\s\S]*^\[Chunk Limits\] Chunk [\s\S]*^hoppers \d+/48\s' | Out-Null
+    Invoke-SmokeRcon -Command 'execute as @a run chunklimits tp 9999' -Pattern '(?m)^No incident #9999[^\n]*\n+No incident #9999' | Out-Null
     Write-Host '  a starter rule alerted StaffBot with its buttons, and PlainBot got no alert and no tp'
 
     Send-SmokeBotRun -Name 'StaffBot' -Command "chunklimits tp $id"

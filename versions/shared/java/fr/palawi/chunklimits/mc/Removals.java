@@ -367,7 +367,7 @@ public final class Removals {
 
     /**
      * Does what {@code LevelChunk.setBlockState} and {@code Level.setBlock} skipped when the old
-     * block threw in {@code onRemove}, after the chunk took the new state: without it the old block
+     * block threw as it was removed, after the chunk took the new state: without it the old block
      * entity stays, the chunk may not be saved (the block would come back with its loot already
      * dropped), clients keep the old block and neighbours are not told.
      */
@@ -377,14 +377,14 @@ public final class Removals {
             level.removeBlockEntity(pos);
         }
         now.onPlace(level, pos, old, false);
-        chunk.setUnsaved(true);
+        ChunkCalls.unsaved(chunk);
         LimitServer.blockChanged(chunk, pos, old, now);
         level.sendBlockUpdated(pos, old, now, Block.UPDATE_ALL);
-        level.blockUpdated(pos, old.getBlock());
+        level.updateNeighborsAt(pos, old.getBlock());
         old.updateIndirectNeighbourShapes(level, pos, Block.UPDATE_CLIENTS, Block.UPDATE_LIMIT - 1);
         now.updateNeighbourShapes(level, pos, Block.UPDATE_CLIENTS, Block.UPDATE_LIMIT - 1);
         now.updateIndirectNeighbourShapes(level, pos, Block.UPDATE_CLIENTS, Block.UPDATE_LIMIT - 1);
-        level.onBlockStateChange(pos, old, now);
+        ChunkCalls.pointsOfInterest(level, pos, old, now);
     }
 
     /** A block a pass failed to break, passed over while the same block stays at its position. */

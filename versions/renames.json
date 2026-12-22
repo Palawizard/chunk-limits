@@ -1,0 +1,45 @@
+[
+  {
+    "since": "1.20.3",
+    "classes": {
+      "net.minecraft.commands.CommandFunction": "net.minecraft.commands.functions.CommandFunction"
+    }
+  },
+  {
+    "since": "1.21",
+    "classes": {
+      "net.minecraft.world.entity.decoration.HangingEntity": "net.minecraft.world.entity.decoration.BlockAttachedEntity"
+    }
+  },
+  {
+    "since": "1.21.2",
+    "classes": {
+      "net.minecraft.world.entity.MobSpawnType": "net.minecraft.world.entity.EntitySpawnReason"
+    }
+  },
+  {
+    "since": "1.21.11",
+    "classes": {
+      "net.minecraft.resources.ResourceLocation": "net.minecraft.resources.Identifier",
+      "net.minecraft.commands.arguments.ResourceLocationArgument": "net.minecraft.commands.arguments.IdentifierArgument",
+      "net.minecraft.world.entity.animal.MushroomCow": "net.minecraft.world.entity.animal.cow.MushroomCow",
+      "net.minecraft.world.entity.animal.Pig": "net.minecraft.world.entity.animal.pig.Pig",
+      "net.minecraft.world.entity.animal.horse.AbstractHorse": "net.minecraft.world.entity.animal.equine.AbstractHorse",
+      "net.minecraft.world.entity.animal.horse.TraderLlama": "net.minecraft.world.entity.animal.equine.TraderLlama",
+      "net.minecraft.world.entity.monster.Pillager": "net.minecraft.world.entity.monster.illager.Pillager",
+      "net.minecraft.world.entity.npc.Villager": "net.minecraft.world.entity.npc.villager.Villager",
+      "net.minecraft.world.entity.npc.WanderingTraderSpawner": "net.minecraft.world.entity.npc.wanderingtrader.WanderingTraderSpawner",
+      "net.minecraft.world.entity.vehicle.AbstractMinecart": "net.minecraft.world.entity.vehicle.minecart.AbstractMinecart",
+      "net.minecraft.world.entity.vehicle.MinecartTNT": "net.minecraft.world.entity.vehicle.minecart.MinecartTNT",
+      "net.minecraft.world.entity.vehicle.Boat": "net.minecraft.world.entity.vehicle.boat.Boat",
+      "net.minecraft.world.level.GameRules": "net.minecraft.world.level.gamerules.GameRules",
+      "net.minecraft.world.entity.npc.WanderingTrader": "net.minecraft.world.entity.npc.wanderingtrader.WanderingTrader"
+    }
+  },
+  {
+    "since": "26.3",
+    "classes": {
+      "net.minecraft.world.entity.monster.EnderMan": "net.minecraft.world.entity.monster.Enderman"
+    }
+  }
+]

@@ -73,7 +73,7 @@ public final class BlockRefusals {
                         dimension.id(), chunk, limits.config().rules().get(rule).name(), limits.now());
         resync(player, level, pos);
         if (limits.actions().notice(player.getUUID(), limits.now())) {
-            player.displayClientMessage(
+            player.sendSystemMessage(
                     Component.translatable(state.getBlock().getDescriptionId())
                             .append(AlertMessages.limitReached(limit)),
                     true);
@@ -86,7 +86,7 @@ public final class BlockRefusals {
      * list, and machines are never refused.
      */
     private static boolean fake(ServerPlayer player) {
-        return player.server.getPlayerList().getPlayer(player.getUUID()) != player;
+        return player.level().getServer().getPlayerList().getPlayer(player.getUUID()) != player;
     }
 
     /** The other block a door, a tall plant or a bed places with this one; null for one block. */

@@ -48,36 +48,23 @@ public final class BandInfo {
     }
 }
 
-// Code shared by the bands: every band (shared), every band of this loader (shared-<loader>, when it
-// exists) and every loader of this Minecraft version (common-<minecraft>). It is formatted by
-// versions/build.gradle (core/gradlew -p versions spotlessCheck), with the band's own src.
+apply from: '../shared/sources.gradle'
+
+// The core and the band's own pick of the shared code. The sources, not their generated copies, are
+// formatted by versions/build.gradle (core/gradlew -p versions spotlessCheck).
 sourceSets {
     main {
-        java.srcDir rootProject.file('../../core/src/main/java')
-        java.srcDir rootProject.file('../shared/java')
-        java.srcDir rootProject.file("../shared-${project.loader_name}/java")
-        java.srcDir rootProject.file("../common-${project.minecraft_version}/java")
-        java.srcDir bandInfo
-        resources.srcDir rootProject.file("../shared-${project.loader_name}/resources")
+        java.srcDirs = [rootProject.file('../../core/src/main/java'), bandSources, bandInfo]
+        resources.srcDirs = [bandResources, bandMixinConfig]
     }
 }
 
-// Dev-only test mod (docs/TESTING.md), the code of every band (testmod/shared), of every band of this
-// loader (testmod/shared-<loader>, when it exists) and this band's own:
-// its own source set and JAR under build/testmod, never in build/libs, so it cannot reach a release.
-def testmodDir = rootProject.file("../../testmod/${project.minecraft_version}-${project.loader_name}")
-
+// Dev-only test mod (docs/TESTING.md): its own source set and JAR under build/testmod, never in
+// build/libs, so it cannot reach a release.
 sourceSets {
     testmod {
-        java.srcDirs = [
-                rootProject.file('../../testmod/shared/java'),
-                rootProject.file("../../testmod/shared-${project.loader_name}/java"),
-                new File(testmodDir, 'java')
-        ]
-        resources.srcDirs = [
-                rootProject.file("../../testmod/shared-${project.loader_name}/resources"),
-                new File(testmodDir, 'resources')
-        ]
+        java.srcDirs = [testmodSources]
+        resources.srcDirs = [testmodResources]
         compileClasspath += sourceSets.main.compileClasspath
     }
 }

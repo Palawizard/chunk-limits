@@ -1,0 +1,107 @@
+// Applied by band.gradle: picks the source files of this band among the layers of versions/ and of
+// testmod/ (docs/ARCHITECTURE.md). Each layer replaces the files of the ones before it:
+//   shared < since-<mc> < shared-<loader> < since-<mc>-<loader> < the band's own folder
+// since-* folders are read from the oldest to the band's own Minecraft version, never past it. Their
+// removed.txt lists the files that this version drops. versions/renames.json then gives the classes
+// that Mojang renamed or moved their new name.
+
+def numbers = { String mc -> mc.tokenize('.').collect { it.toInteger() } }
+def compare = { String a, String b ->
+    def (x, y) = [numbers(a), numbers(b)]
+    for (int i = 0; i < Math.max(x.size(), y.size()); i++) {
+        def order = (i < x.size() ? x[i] : 0) <=> (i < y.size() ? y[i] : 0)
+        if (order != 0) return order
+    }
+    return 0
+}
+def reached = { String mc -> compare(mc, project.minecraft_version) <= 0 }
+
+/** The folders of this band under a root (versions or testmod), from the first to the last to win. */
+def layers = { File root ->
+    def since = root.listFiles().findAll { it.directory && it.name ==~ /since-[0-9.]+(-[a-z]+)?/ }
+            .collect { [dir: it, mc: it.name.tokenize('-')[1], loader: it.name.tokenize('-')[2]] }
+            .findAll { reached(it.mc) }
+            .sort { a, b -> compare(a.mc, b.mc) }
+    return [new File(root, 'shared')] + since.findAll { it.loader == null }*.dir +
+            [new File(root, "shared-${project.loader_name}")] +
+            since.findAll { it.loader == project.loader_name }*.dir
+}
+
+/** The files of these folders by relative path, each from the last folder that has it. */
+def pick = { List<File> dirs, String kind ->
+    def files = new TreeMap<String, File>()
+    dirs.each { dir ->
+        def removed = new File(dir, 'removed.txt')
+        if (kind == 'java' && removed.file) {
+            removed.readLines('UTF-8').findAll { it && !it.startsWith('#') }.each {
+                if (files.remove(it) == null) throw new GradleException("${removed}: no older layer has ${it}.")
+            }
+        }
+        def tree = new File(dir, kind)
+        if (tree.directory) {
+            tree.eachFileRecurse(groovy.io.FileType.FILES) { files[tree.toPath().relativize(it.toPath()).toString().replace('\\', '/')] = it }
+        }
+    }
+    return files
+}
+
+def renames = new groovy.json.JsonSlurper().parse(rootProject.file('../renames.json'))
+        .findAll { reached(it.since) }.sort { a, b -> compare(a.since, b.since) }*.classes
+def rename = { String text ->
+    renames.each { classes ->
+        classes.each { from, to ->
+            text = text.replaceAll("\\b${from.replace('.', '\\.')}\\b", to)
+            // Mixin targets name the classes with slashes.
+            text = text.replaceAll("\\b${from.replace('.', '/')}\\b", to.replace('.', '/'))
+            def (oldName, newName) = [from.tokenize('.').last(), to.tokenize('.').last()]
+            // Not for a package, whose last part is no name of its own.
+            if (oldName != newName && Character.isUpperCase(oldName.charAt(0))) text = text.replaceAll("\\b${oldName}\\b", newName)
+        }
+    }
+    return text
+}
+
+/** Registers a task that writes the picked files to build/generated, and returns it. */
+def generate = { String taskName, File root, File own, String kind ->
+    def files = pick(layers(root) + [own], kind)
+    return tasks.register(taskName) {
+        def out = layout.buildDirectory.dir("generated/${taskName}")
+        inputs.files(files.values())
+        inputs.property('paths', files.keySet().toList())
+        inputs.property('renames', renames.toString())
+        outputs.dir(out)
+        doLast {
+            def dir = out.get().asFile
+            dir.deleteDir()
+            files.each { path, file ->
+                def target = new File(dir, path)
+                target.parentFile.mkdirs()
+                if (kind == 'java') target.setText(rename(file.getText('UTF-8')), 'UTF-8') else target.bytes = file.bytes
+            }
+        }
+    }
+}
+
+def versionsDir = rootProject.file('..')
+def testmodRoot = rootProject.file('../../testmod')
+def band = "${project.minecraft_version}-${project.loader_name}"
+
+ext.bandSources = generate('bandSources', versionsDir, rootProject.file('src/main'), 'java')
+ext.bandResources = generate('bandResources', versionsDir, rootProject.file('src/main'), 'resources')
+ext.testmodSources = generate('testmodSources', testmodRoot, new File(testmodRoot, band), 'java')
+ext.testmodResources = generate('testmodResources', testmodRoot, new File(testmodRoot, band), 'resources')
+
+// The mixin config lists every mixin class of the band, so no class is left out of it.
+def mixinPackage = 'fr/palawi/chunklimits/mixin/'
+def mixinConfig = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(
+        [required: true, minVersion: '0.8', package: 'fr.palawi.chunklimits.mixin', compatibilityLevel: "JAVA_${project.java_release}"]
+                + (project.hasProperty('mixin_refmap') ? [refmap: project.mixin_refmap] : [:])
+                + [mixins: pick(layers(versionsDir) + [rootProject.file('src/main')], 'java').keySet()
+                        .findAll { it.startsWith(mixinPackage) }.collect { it.substring(mixinPackage.length()) - '.java' }.sort(),
+                   injectors: [defaultRequire: 1]]))
+ext.bandMixinConfig = tasks.register('bandMixinConfig') {
+    def out = layout.buildDirectory.dir('generated/bandMixinConfig')
+    inputs.property('text', mixinConfig)
+    outputs.dir(out)
+    doLast { out.get().file('chunklimits.mixins.json').asFile.setText(mixinConfig + '\n', 'UTF-8') }
+}

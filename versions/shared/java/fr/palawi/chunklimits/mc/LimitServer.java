@@ -263,9 +263,9 @@ public final class LimitServer {
         }
         DimensionCounts<BlockState, EntityType<?>> dimension = state.dimension(level);
         if (dimension.ignored()) {
-            dimension.chunkLoaded(chunk.getPos().toLong(), null, state.now());
+            dimension.chunkLoaded(ChunkScan.keyOf(chunk), null, state.now());
         } else {
-            dimension.chunkLoaded(chunk.getPos().toLong(), ChunkScan.blockCounts(dimension, chunk), state.now());
+            dimension.chunkLoaded(ChunkScan.keyOf(chunk), ChunkScan.blockCounts(dimension, chunk), state.now());
             state.placeOpened(dimension, level, chunk);
         }
     }
@@ -273,7 +273,7 @@ public final class LimitServer {
     public static void chunkUnloaded(LevelChunk chunk) {
         LimitServer state = onServerThread();
         if (state != null && chunk.getLevel() instanceof ServerLevel level) {
-            state.dimension(level).chunkUnloaded(chunk.getPos().toLong());
+            state.dimension(level).chunkUnloaded(ChunkScan.keyOf(chunk));
         }
     }
 
@@ -287,7 +287,7 @@ public final class LimitServer {
         int[] newRules = dimension.blockRules(now);
         if (oldRules != newRules) {
             dimension.blockChanged(
-                    chunk.getPos().toLong(), oldRules, newRules, pos.getX(), pos.getY(), pos.getZ(), state.now());
+                    ChunkScan.keyOf(chunk), oldRules, newRules, pos.getX(), pos.getY(), pos.getZ(), state.now());
         }
     }
 
@@ -362,7 +362,7 @@ public final class LimitServer {
     DimensionCounts<BlockState, EntityType<?>> dimension(Level level) {
         DimensionCounts<BlockState, EntityType<?>> dimension = dimensions.get(level);
         if (dimension == null) {
-            dimension = counter.dimension(Game.dimensionId(level));
+            dimension = counter.dimension(Ids.dimension(level));
             dimensions.put(level, dimension);
         }
         return dimension;
@@ -454,7 +454,7 @@ public final class LimitServer {
      */
     private void placeOpened(
             DimensionCounts<BlockState, EntityType<?>> dimension, ServerLevel level, LevelChunk chunk) {
-        for (Incident incident : unplaced.take(dimension.id(), chunk.getPos().toLong())) {
+        for (Incident incident : unplaced.take(dimension.id(), ChunkScan.keyOf(chunk))) {
             place(incident, dimension, level, chunk);
         }
     }
@@ -490,13 +490,13 @@ public final class LimitServer {
         incident.position(
                 counter.rules().get(rule).kind() == RuleKind.BLOCKS
                         ? ChunkScan.firstBlock(dimension, chunk, rule)
-                        : ChunkScan.firstEntity(this, level, chunk.getPos().toLong(), rule));
+                        : ChunkScan.firstEntity(this, level, ChunkScan.keyOf(chunk), rule));
         announce(incident);
     }
 
     ServerLevel level(String dimensionId) {
         for (ServerLevel level : server.getAllLevels()) {
-            if (Game.dimensionId(level).equals(dimensionId)) {
+            if (Ids.dimension(level).equals(dimensionId)) {
                 return level;
             }
         }

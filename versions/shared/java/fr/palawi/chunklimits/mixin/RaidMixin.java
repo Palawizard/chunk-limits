@@ -1,9 +1,7 @@
 package fr.palawi.chunklimits.mixin;
 
 import fr.palawi.chunklimits.mc.EntityAdds;
-import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.raid.Raid;
-import net.minecraft.world.entity.raid.Raider;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -16,12 +14,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(Raid.class)
 abstract class RaidMixin {
     @Inject(method = "joinRaid", at = @At("HEAD"))
-    private void chunklimits$enterJoinRaid(int wave, Raider raider, BlockPos pos, boolean recruited, CallbackInfo ci) {
+    private void chunklimits$enterJoinRaid(CallbackInfo ci) {
         EntityAdds.TRACKER.enterSpared();
     }
 
     @Inject(method = "joinRaid", at = @At("RETURN"))
-    private void chunklimits$exitJoinRaid(int wave, Raider raider, BlockPos pos, boolean recruited, CallbackInfo ci) {
+    private void chunklimits$exitJoinRaid(CallbackInfo ci) {
         EntityAdds.TRACKER.exitSpared();
     }
 }

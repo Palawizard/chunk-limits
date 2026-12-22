@@ -24,8 +24,6 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.PlayerList;
@@ -37,13 +35,14 @@ import net.minecraft.world.entity.animal.horse.TraderLlama;
 import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Pillager;
+import net.minecraft.world.entity.npc.WanderingTrader;
 import net.minecraft.world.entity.npc.WanderingTraderSpawner;
-import net.minecraft.world.entity.raid.Raid;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.MapItem;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 import net.minecraft.world.phys.AABB;
@@ -100,14 +99,14 @@ public final class CqTestCommands {
 
     /** Whether to cancel the entity's change of dimension. */
     public static boolean staysInDimension(Entity entity) {
-        return entity.getTags().contains(STAYING_TAG);
+        return CqLookup.tags(entity).contains(STAYING_TAG);
     }
 
     public static void register(
             CommandDispatcher<CommandSourceStack> dispatcher,
             Function<ServerLevel, ? extends ServerPlayer> fakePlayer) {
         dispatcher.register(Commands.literal("cqtest")
-                .requires(source -> source.hasPermission(2))
+                .requires(CqOps::staff)
                 .then(Commands.literal("id")
                         .then(idOf("entity", BuiltInRegistries.ENTITY_TYPE))
                         .then(idOf("item", BuiltInRegistries.ITEM))
@@ -150,7 +149,7 @@ public final class CqTestCommands {
         PlayerList players = source.getServer().getPlayerList();
         String command = StringArgumentType.getString(context, "command");
         if (op) {
-            players.op(player.getGameProfile());
+            CqOps.op(players, player);
         }
         try {
             CommandSourceStack fake = player.createCommandSourceStack().withSuppressedOutput();
@@ -160,7 +159,7 @@ public final class CqTestCommands {
             return answer(context, "asfake refused");
         } finally {
             if (op) {
-                players.deop(player.getGameProfile());
+                CqOps.deop(players, player);
             }
         }
     }
@@ -170,7 +169,7 @@ public final class CqTestCommands {
             return answer(context, "framemap needs an item frame");
         }
         BlockPos pos = frame.blockPosition();
-        ItemStack map = MapItem.create(frame.level(), pos.getX(), pos.getZ(), (byte) 0, true, false);
+        ItemStack map = MapItem.create((ServerLevel) frame.level(), pos.getX(), pos.getZ(), (byte) 0, true, false);
         FRAMED_MAPS.add(MapItem.getSavedData(map, frame.level()));
         frame.setItem(map);
         return answer(context, "framemap set");
@@ -189,19 +188,23 @@ public final class CqTestCommands {
     private static int raid(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         ServerLevel level = context.getSource().getLevel();
         BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
-        MinecraftServer server = level.getServer();
-        server.tell(new TickTask(server.getTickCount(), () -> {
-            Pillager pillager = new Pillager(EntityType.PILLAGER, level);
+        CqRaid.later(level.getServer(), () -> {
+            Pillager pillager = new Pillager(pillagerType(), level);
             pillager.setNoAi(true);
-            new Raid(0, level, pos).joinRaid(1, pillager, pos, false);
-        }));
+            CqRaid.join(level, pos, pillager);
+        });
         return answer(context, "raid asked");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static EntityType<Pillager> pillagerType() {
+        return (EntityType<Pillager>)
+                CqLookup.byId(BuiltInRegistries.ENTITY_TYPE, ResourceLocation.tryParse("minecraft:pillager"));
     }
 
     private static int trader(CommandContext<CommandSourceStack> context) {
         ServerLevel level = context.getSource().getServer().overworld();
-        WanderingTraderSpawner spawner = new WanderingTraderSpawner(
-                context.getSource().getServer().getWorldData().overworldData());
+        WanderingTraderSpawner spawner = CqTrader.spawner(level.getServer());
         try {
             Method spawn = spawnMethod();
             spawn.setAccessible(true);
@@ -215,8 +218,9 @@ public final class CqTestCommands {
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }
-        Entity trader = level.getEntity(
-                context.getSource().getServer().getWorldData().overworldData().getWanderingTraderId());
+        Entity trader = level.getEntities(EntityTypeTest.forClass(WanderingTrader.class), any -> true).stream()
+                .findFirst()
+                .orElse(null);
         if (trader == null) {
             return answer(context, "trader missing");
         }
@@ -264,7 +268,7 @@ public final class CqTestCommands {
                     if (!registry.containsKey(id)) {
                         return unknown(context, kind, id);
                     }
-                    return answer(context, kind + " " + id + " " + registry.getId(registry.get(id)));
+                    return answer(context, kind + " " + id + " " + registry.getId(CqLookup.byId(registry, id)));
                 }));
     }
 
@@ -273,14 +277,14 @@ public final class CqTestCommands {
         if (!BuiltInRegistries.BLOCK.containsKey(id)) {
             return unknown(context, "block", id);
         }
-        Block block = BuiltInRegistries.BLOCK.get(id);
+        Block block = CqLookup.byId(BuiltInRegistries.BLOCK, id);
         return answer(context, "block " + id + " " + Block.getId(block.defaultBlockState()));
     }
 
     private static int actionBar(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         ServerPlayer player = EntityArgument.getPlayer(context, "player");
-        player.displayClientMessage(Component.literal(StringArgumentType.getString(context, "text")), true);
-        return answer(context, "actionbar sent to " + player.getGameProfile().getName());
+        player.sendSystemMessage(Component.literal(StringArgumentType.getString(context, "text")), true);
+        return answer(context, "actionbar sent to " + player.getScoreboardName());
     }
 
     private static int items(CommandContext<CommandSourceStack> context) {

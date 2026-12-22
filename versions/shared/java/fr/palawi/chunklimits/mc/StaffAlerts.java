@@ -70,7 +70,7 @@ public final class StaffAlerts {
     }
 
     private void send(AlertLine line) {
-        Component component = Game.component(line);
+        Component component = ChatComponents.of(line);
         PermissionCheck permissions = ChunkLimitsMod.permissions();
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             if (!alertsOff.contains(player.getUUID()) && permissions.has(player, Permission.ALERTS)) {

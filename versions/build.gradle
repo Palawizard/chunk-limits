@@ -8,7 +8,7 @@ repositories {
 
 spotless {
     java {
-        target 'shared/java/**/*.java', 'shared-*/java/**/*.java', 'common-*/java/**/*.java', '*/src/**/*.java'
+        target 'shared/java/**/*.java', 'shared-*/java/**/*.java', 'since-*/java/**/*.java', '*/src/**/*.java'
         palantirJavaFormat('2.103.0')
         removeUnusedImports()
         trimTrailingWhitespace()

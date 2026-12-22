@@ -3,7 +3,6 @@ package fr.palawi.chunklimits.mc;
 import fr.palawi.chunklimits.core.action.RemovalOrder;
 import fr.palawi.chunklimits.core.alert.AlertLine;
 import fr.palawi.chunklimits.core.alert.MarkerLines;
-import fr.palawi.chunklimits.core.config.Json;
 import fr.palawi.chunklimits.core.count.ChunkKeys;
 import fr.palawi.chunklimits.core.count.DimensionCounts;
 import fr.palawi.chunklimits.core.incident.Incident;
@@ -54,8 +53,8 @@ final class Markers {
 
     /** Sends the player the markers of the incident, replacing their previous set. */
     Answer show(LimitServer state, ServerPlayer player, Incident incident) {
-        ServerLevel level = player.serverLevel();
-        if (!Game.dimensionId(level).equals(incident.dimension())) {
+        ServerLevel level = (ServerLevel) player.level();
+        if (!Ids.dimension(level).equals(incident.dimension())) {
             return new Answer(MarkerLines.otherDimension(incident), false);
         }
         int rule = state.config().rules().indexOf(incident.ruleName());
@@ -93,7 +92,8 @@ final class Markers {
         int seconds = state.config().markersLifetimeSeconds();
         remove(
                 player,
-                sets.replace(player.getUUID(), ids, player.server.getTickCount() + (long) seconds * TICKS_PER_SECOND));
+                sets.replace(
+                        player.getUUID(), ids, level.getServer().getTickCount() + (long) seconds * TICKS_PER_SECOND));
         return new Answer(MarkerLines.shown(incident, shown.size(), targets.size(), seconds), true);
     }
 
@@ -145,7 +145,7 @@ final class Markers {
 
     /** A glowing glass cube of {@code size}, its bottom centre at {@code at}. */
     private static Entity box(ServerLevel level, Vec3 at, float size) {
-        Display.BlockDisplay display = new Display.BlockDisplay(EntityType.BLOCK_DISPLAY, level);
+        Display display = MarkerDisplays.block(level);
         CompoundTag tag = displayTag();
         tag.put("block_state", NbtUtils.writeBlockState(Blocks.GLASS.defaultBlockState()));
         CompoundTag transformation = new CompoundTag();
@@ -156,21 +156,21 @@ final class Markers {
         tag.put("transformation", transformation);
         tag.putBoolean("Glowing", true);
         tag.putInt("glow_color_override", GLOW_COLOR);
-        display.load(tag);
+        MarkerDisplays.load(display, tag);
         display.setPos(at);
         return display;
     }
 
     /** A text that faces the viewer and shows through blocks (glowing does not apply to text). */
     private static Entity label(ServerLevel level, Vec3 at, String text) {
-        Display.TextDisplay display = new Display.TextDisplay(EntityType.TEXT_DISPLAY, level);
+        Display display = MarkerDisplays.text(level);
         CompoundTag tag = displayTag();
-        tag.putString("text", Json.write(text).strip());
+        tag.put("text", MarkerDisplays.plainText(text));
         tag.putString("billboard", "center");
         tag.putBoolean("see_through", true);
         // Read without a check for its presence: a missing key logs a decoding error.
         tag.putString("alignment", "center");
-        display.load(tag);
+        MarkerDisplays.load(display, tag);
         display.setPos(at);
         return display;
     }

@@ -18,7 +18,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ExperienceOrb;
-import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
@@ -166,9 +165,13 @@ final class ChunkScan {
                         || entity instanceof ExperienceOrb
                         || entity instanceof Projectile,
                 entity.hasCustomName(),
-                entity instanceof OwnableEntity owned && owned.getOwnerUUID() != null,
-                Game.leashed(entity),
+                Owners.owned(entity),
+                Leads.leashed(entity),
                 entity.hasPassenger(passenger -> passenger instanceof Player));
+    }
+
+    static long keyOf(LevelChunk chunk) {
+        return chunkOf(chunk.getPos().getWorldPosition());
     }
 
     static long chunkOf(BlockPos pos) {

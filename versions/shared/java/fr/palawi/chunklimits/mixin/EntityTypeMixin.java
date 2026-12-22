@@ -1,6 +1,5 @@
 package fr.palawi.chunklimits.mixin;
 
-import fr.palawi.chunklimits.mc.EntityAdds;
 import fr.palawi.chunklimits.mc.SpawnEggRefund;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -15,10 +14,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * Spawns from an item: a mob let out of a bucket is spared (the bucket is emptied anyway), and a
- * spawn egg in a dispenser is given back when its mob is refused (the dispenser uses it up after).
- */
+/** A spawn egg in a dispenser is given back when its mob is refused: the dispenser uses it up after. */
 @Mixin(EntityType.class)
 abstract class EntityTypeMixin {
     @Inject(
@@ -35,9 +31,7 @@ abstract class EntityTypeMixin {
             boolean alignPosition,
             boolean invertY,
             CallbackInfoReturnable<Entity> cir) {
-        if (reason == MobSpawnType.BUCKET) {
-            EntityAdds.TRACKER.enterSpared();
-        } else if (reason == MobSpawnType.DISPENSER && stack != null && stack.getItem() instanceof SpawnEggItem) {
+        if (reason == MobSpawnType.DISPENSER && stack != null && stack.getItem() instanceof SpawnEggItem) {
             SpawnEggRefund.start(stack);
         }
     }
@@ -56,9 +50,7 @@ abstract class EntityTypeMixin {
             boolean alignPosition,
             boolean invertY,
             CallbackInfoReturnable<Entity> cir) {
-        if (reason == MobSpawnType.BUCKET) {
-            EntityAdds.TRACKER.exitSpared();
-        } else if (reason == MobSpawnType.DISPENSER && stack != null && stack.getItem() instanceof SpawnEggItem) {
+        if (reason == MobSpawnType.DISPENSER && stack != null && stack.getItem() instanceof SpawnEggItem) {
             SpawnEggRefund.endBeforeUse();
         }
     }
