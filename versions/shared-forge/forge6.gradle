@@ -8,11 +8,14 @@ minecraft {
     reobf = srgNames
 }
 
-// The Forge Maven comes before Maven Central, so a rate-limited Central does not break the build.
+// The Forge Maven comes before Maven Central, and Central is not asked for the game, which it does not
+// have: a rate-limited Central does not break the build.
 repositories {
     maven { url = 'https://maven.minecraftforge.net/' }
     maven { url = 'https://repo.spongepowered.org/repository/maven-public/' }
-    mavenCentral()
+    mavenCentral {
+        content { excludeGroup 'net.minecraft' }
+    }
 }
 
 // Some Forge libraries ask for log4j 2.11.+, which makes each build ask Maven Central for its versions.
