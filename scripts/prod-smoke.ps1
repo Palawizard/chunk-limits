@@ -56,6 +56,7 @@ $expectedLine = "[$modId] loaded on $Loader, band $BandId"
 $rconPassword = "$modId-smoke"
 $cacheRoot = Join-Path $ProjectRoot 'build/prod-smoke'
 $serverDir = Join-Path $cacheRoot $(if ($Minecraft -eq $band.compileTarget) { "$BandId-$Loader" } else { "$BandId-$Loader-$Minecraft" })
+$script:stops = 'the server stopped cleanly each time'
 $installedMarker = Join-Path $serverDir '.installed'
 
 function Get-File {
@@ -265,7 +266,7 @@ function Invoke-Server {
     }
     $exitCode = $null
     if ($process.HasExited) { $exitCode = $process.ExitCode }
-    if ($forgeHang) { $killed = $false; $exitCode = 0 }
+    if ($forgeHang) { $killed = $false; $exitCode = 0; $script:stops = 'the server saved the world but had to be killed at least once (see above)' }
     $verdict = Get-SmokeVerdict -Log $log -ModId $modId -ExpectedLine $expectedLine -Started $started `
         -StopSent $stopSent -Killed $killed -ExitCode $exitCode -LastRconError $lastRconError `
         -TimeoutMinutes $TimeoutMinutes -StdoutPath $stdout -StderrPath $stderr -ExpectedModError $script:expectedErrors.ToArray() `
@@ -326,4 +327,4 @@ if ($Loader -eq 'fabric') {
     $launchArgs = Get-InstallerLaunchArgs
 }
 Invoke-SmokeScenarios -JavaExe $javaExe -LaunchArgs $launchArgs
-Write-Host "$label OK: the release JAR loaded on a real dedicated server, every scenario passed, and the server stopped cleanly each time." -ForegroundColor Green
+Write-Host "$label OK: the release JAR loaded on a real dedicated server, every scenario passed, and $script:stops." -ForegroundColor Green
