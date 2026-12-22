@@ -81,8 +81,8 @@ function Get-SmokeItemNbt {
 }
 
 function Get-SmokeEquipmentNbt {
-    # What an entity wears and holds, by slot (mainhand, offhand, feet, legs, chest, head, from 1.21.5 body and saddle), and its
-    # saddle, with the drop chances given by slot. Before 1.21.5: two lists of items, two lists of
+    # What an entity wears and holds, by slot (mainhand, offhand, feet, legs, chest, head, and from
+    # 1.21.5 body and saddle), and its saddle, with the drop chances given by slot. Before 1.21.5: two lists of items, two lists of
     # chances (0 for a slot without one), and the saddle as an item for a horse, as a flag for a
     # strider, kept whatever the chances.
     param([hashtable]$Settings, [hashtable]$Items = @{}, [hashtable]$Chances = @{}, [ValidateSet('', 'horse', 'strider')][string]$Saddle)
