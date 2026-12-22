@@ -471,8 +471,11 @@ function Add-SmokePermissionMod {
     # Fabric has no permission API of its own: the first boot runs on op levels, and this one with
     # the API the permission mods bring, and with Fabric API, which most servers have. The test mod
     # then gives chunklimits.command.status to all and refuses chunklimits.command.top to all.
-    $jars = @(Get-ChildItem -LiteralPath (Join-Path (Get-BandDirectory $loaderConfig) 'build/testmod/permissions') -Filter '*.jar' -File)
-    if ($jars.Count -eq 0) { throw 'The band built no permission API JAR (build/testmod/permissions).' }
+    $testmodDir = Join-Path (Get-BandDirectory $loaderConfig) 'build/testmod'
+    $jarsDir = Join-Path $testmodDir "permissions-$Minecraft"
+    if (-not (Test-Path -LiteralPath $jarsDir)) { $jarsDir = Join-Path $testmodDir 'permissions' }
+    $jars = @(Get-ChildItem -LiteralPath $jarsDir -Filter '*.jar' -File)
+    if ($jars.Count -eq 0) { throw "The band built no permission API JAR ($jarsDir)." }
     foreach ($jar in $jars) { Copy-Item -LiteralPath $jar.FullName -Destination (Join-Path $serverDir 'mods') }
 }
 
