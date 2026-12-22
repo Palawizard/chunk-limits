@@ -17,6 +17,15 @@ repositories {
     mavenCentral()
 }
 
+// Some Forge libraries ask for log4j 2.11.+, which makes each build ask Maven Central for its versions.
+configurations.configureEach {
+    resolutionStrategy.eachDependency {
+        if (requested.group == 'org.apache.logging.log4j' && requested.version == '2.11.+') {
+            useVersion '2.11.2'
+        }
+    }
+}
+
 dependencies {
     minecraft "net.minecraftforge:forge:${project.minecraft_version}-${project.forge_version}"
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
