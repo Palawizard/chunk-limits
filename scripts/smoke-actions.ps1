@@ -20,9 +20,8 @@
 # A reload to rules without the hoppers rule closes the hopper incidents, each logged, and answers
 # their number. In the same chunk: an armor stand placed by PlainBot and a boat from a dispenser are
 # let through over a limit of 0, a spawner spawns no cow (the pig riding each cow it makes is added
-# on its own), a trial spawner (from 1.21) spawns its breeze over a limit of 0, and so do a ghastling that
-# leaves its dried ghast (from 1.21.6) and a copper golem PlainBot frees from its statue with an axe
-# (from 1.21.9), a wandering trader comes with its llamas leashed over limits of 0, and breeding gives no baby. Over a reload, the cooldowns of the
+# on its own), the mobs of smoke-spawns.ps1 come next, a wandering trader comes with its llamas
+# leashed over limits of 0, and breeding gives no baby. Over a reload, the cooldowns of the
 # staff line and of the refusal line go on. A village generated for the test keeps its villagers with
 # a limit of 0. The removal scenarios are in smoke-removals.ps1.
 # Works on Windows PowerShell 5.1 and on PowerShell 7.
@@ -69,6 +68,20 @@ function Send-SmokeBotUse {
     Invoke-SmokeRcon -Command "tellraw $Name `"joinbot:use-item-on $X $Y $Z`"" -Pattern '^$' | Out-Null
 }
 
+function Send-SmokeBotUseOnEntity {
+    # Uses the item in the client's hand on an entity it was told of after $Offset of its log, found by its
+    # type and where it was added ("x y z", one decimal each).
+    param([string]$Name, [int]$Offset, [string]$Type, [string]$At)
+    $typeId = Get-SmokeProtocolId -Kind entity -Id $Type
+    $pattern = "(?m)entity add (\d+) type $typeId at $([regex]::Escape($At))\r?$"
+    $deadline = (Get-Date).AddSeconds(15)
+    while (-not ($entity = [regex]::Match((Get-JoinBotLog $serverDir $Name).Substring($Offset), $pattern)).Success) {
+        if ((Get-Date) -gt $deadline) { throw "$Name was told of no $Type at $At in 15 s." }
+        Start-Sleep -Milliseconds 250
+    }
+    Invoke-SmokeRcon -Command "tellraw $Name `"joinbot:use-item-on-entity $($entity.Groups[1].Value)`"" -Pattern '^$' | Out-Null
+}
+
 function Assert-SmokeBlock {
     param([int]$X, [int]$Y, [int]$Z, [string]$Block)
     $answer = Invoke-SmokeRcon -Command "execute if block $X $Y $Z $Block" -Pattern '^Test (passed|failed)'
@@ -93,7 +106,7 @@ function Invoke-SmokeDenials {
     Invoke-SmokeRcon -Command "fill $x0 199 $z0 $($x0 + 15) 199 $($z0 + 15) minecraft:stone" -Pattern 'Successfully filled|No blocks were filled' | Out-Null
     Invoke-SmokeRcon -Command "fill $x0 200 $z0 $($x0 + 15) 210 $($z0 + 15) minecraft:air" -Pattern 'Successfully filled|No blocks were filled' | Out-Null
     Invoke-SmokeRcon -Command "kill @e[type=!minecraft:player,x=$x0,y=190,z=$z0,dx=16,dy=40,dz=16]" | Out-Null
-    Clear-SmokeWildEntities -X $x0 -Z $z0 -Types 'minecraft:cow', 'minecraft:frog', 'minecraft:witch', 'minecraft:iron_golem', 'minecraft:cod', 'minecraft:drowned',
+    Clear-SmokeWildEntities -X $x0 -Z $z0 -Around -Types 'minecraft:cow', 'minecraft:frog', 'minecraft:witch', 'minecraft:iron_golem', 'minecraft:cod', 'minecraft:drowned',
         'minecraft:zombified_piglin', 'minecraft:pillager'
     Set-SmokeConfig $denyRules | Out-Null
 
@@ -264,32 +277,6 @@ function Invoke-SmokeDenials {
     }
 }
 
-function Invoke-SmokeDriedGhast {
-    # In the chunk of Invoke-SmokeDenialSources, with its rules. A command would let the ghastling through: the
-    # test mod gives the soaked block its tick outside of one.
-    $offset = Get-SmokeLogOffset
-    Invoke-SmokeRcon -Command 'setblock 4198 200 4003 minecraft:dried_ghast[hydration=3,waterlogged=true]' -Pattern 'Changed the block' | Out-Null
-    Invoke-SmokeRcon -Command 'cqtest blocktick 4198 200 4003' -Pattern '^block tick asked$' | Out-Null
-    Wait-SmokeCount -X 4192 -Z 4000 -Rule 'ghastlings' -Count 1
-    if ((Get-ServerLogText $serverDir).Substring($offset) -match 'Refused \d+ ghastlings') { throw 'The ghastling was refused.' }
-    Invoke-SmokeRcon -Command 'kill @e[type=minecraft:happy_ghast]' -Pattern 'Killed' | Out-Null
-    Invoke-SmokeRcon -Command 'fill 4196 200 4001 4200 201 4005 minecraft:air replace minecraft:water' | Out-Null
-    Write-Host '  a ghastling that left its dried ghast was let through over a limit of 0'
-}
-
-function Invoke-SmokeCopperGolem {
-    # In the chunk of Invoke-SmokeDenialSources, with its rules and PlainBot at 4200 4008.
-    $offset = Get-SmokeLogOffset
-    Invoke-SmokeRcon -Command 'setblock 4201 200 4010 minecraft:copper_golem_statue' -Pattern 'Changed the block' | Out-Null
-    Invoke-SmokeRcon -Command 'item replace entity PlainBot weapon.mainhand with minecraft:iron_axe' -Pattern '^Replaced (a|1) slot' | Out-Null
-    Send-SmokeBotUse -Name 'PlainBot' -X 4201 -Y 200 -Z 4010
-    Wait-SmokeCount -X 4192 -Z 4000 -Rule 'coppers' -Count 1
-    Assert-SmokeBlock -X 4201 -Y 200 -Z 4010 -Block 'minecraft:air'
-    if ((Get-ServerLogText $serverDir).Substring($offset) -match 'Refused \d+ coppers') { throw 'The copper golem was refused.' }
-    Invoke-SmokeRcon -Command 'kill @e[type=minecraft:copper_golem]' -Pattern 'Killed' | Out-Null
-    Write-Host '  a copper golem freed from its statue by a player was let through over a limit of 0'
-}
-
 $sourceRules = @'
 {
   "alerts": {"cooldownSeconds": 0, "maxLinesPerMinute": 1000},
@@ -322,29 +309,6 @@ function Wait-SmokeRefusal {
         if ((Get-Date) -gt $deadline) { throw "No refusal of $What in $Seconds s." }
         Start-Sleep -Milliseconds 500
     }
-}
-
-function Invoke-SmokeTrialSpawner {
-    # In the chunk of Invoke-SmokeDenialSources, with its rules.
-    $x0 = 4192
-    $z0 = 4000
-    # A trial spawner refused its mob would count it as beaten and give its reward: the breeze it
-    # spawns over the limit of 0 is let through. Breezes never spawn on their own.
-    $offset = Get-SmokeLogOffset
-    Invoke-SmokeRcon -Command 'fill 4203 200 4003 4207 202 4005 minecraft:air' -Pattern 'Successfully filled|No blocks were filled' | Out-Null
-    Set-SmokeGameRule doMobSpawning true
-    $breeze = '{id:"minecraft:breeze",Pos:[4206.5d,200.0d,4004.5d],NoAI:1b}'
-    Invoke-SmokeRcon -Command "setblock 4204 200 4004 minecraft:trial_spawner{spawn_data:{entity:$breeze},normal_config:{total_mobs:1.0f,simultaneous_mobs:1.0f}}" -Pattern 'Changed the block' | Out-Null
-    try {
-        Wait-SmokeCount -X $x0 -Z $z0 -Rule 'breezes' -Count 1 -Seconds 20
-    } finally {
-        Invoke-SmokeRcon -Command 'setblock 4204 200 4004 minecraft:air' -Pattern 'Changed the block' | Out-Null
-        Set-SmokeGameRule doMobSpawning false
-    }
-    if ((Get-ServerLogText $serverDir).Substring($offset) -match 'Refused \d+ breezes') { throw 'The mob of a trial spawner was refused.' }
-    Invoke-SmokeRcon -Command "kill @e[type=minecraft:breeze,x=$x0,y=190,z=$z0,dx=16,dy=40,dz=16]" -Pattern 'Killed' | Out-Null
-    Wait-SmokeCount -X $x0 -Z $z0 -Rule 'breezes' -Count 0
-    Write-Host '  a trial spawner spawned its breeze over a limit of 0'
 }
 
 function Invoke-SmokeDenialSources {

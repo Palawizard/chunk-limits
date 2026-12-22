@@ -11,13 +11,15 @@
 #     entity add from each source, entity chunk change, entity removal, block placement by a
 #     dispenser. The trace logs each hook once per boot, so a wait proves that the hook was
 #     reached during the boot, not that this step reached it.
-# Then the limit scenarios of smoke-limits.ps1, the action scenarios of smoke-actions.ps1, the
-# removal scenarios of smoke-removals.ps1 and the marker scenarios of smoke-markers.ps1, and a
-# second boot with a broken config file.
+# Then the limit scenarios of smoke-limits.ps1, the action scenarios of smoke-actions.ps1 and
+# smoke-spawns.ps1, the removal scenarios of smoke-removals.ps1 and the marker scenarios of
+# smoke-markers.ps1, and a second boot with a broken config file. From 1.21.2 the server of that boot
+# is paused, as it is empty: the commands still answer, and the mod's own clock stops with the levels.
 # Works on Windows PowerShell 5.1 and on PowerShell 7.
 
 . (Join-Path $PSScriptRoot 'smoke-limits.ps1')
 . (Join-Path $PSScriptRoot 'smoke-actions.ps1')
+. (Join-Path $PSScriptRoot 'smoke-spawns.ps1')
 . (Join-Path $PSScriptRoot 'smoke-removals.ps1')
 . (Join-Path $PSScriptRoot 'smoke-markers.ps1')
 
@@ -29,7 +31,8 @@ function Get-SmokeServerProperties {
 
 function Invoke-SmokeRcon {
     param([string]$Command, [string]$Pattern)
-    $answer = Invoke-Rcon -Port $RconPort -Password $rconPassword -Command $Command -Retries 30
+    $silent = $Loader -eq 'forge' -and $versionSettings.ForgeSilentRcon
+    $answer = Invoke-Rcon -Port $RconPort -Password $rconPassword -Command $Command -Retries 30 -SilentWhenEmpty:$silent
     if ($Pattern -and $answer -notmatch $Pattern) { throw "RCON '$Command' answered '$answer', expected /$Pattern/." }
     return $answer
 }
@@ -58,6 +61,20 @@ function Wait-SmokeHook {
         throw
     }
     Write-Host "  hook $Hook reached"
+}
+
+function Test-SmokeHook {
+    # Whether the hook is reached within $Seconds. A server that stops meanwhile still throws.
+    param([string]$Hook, [int]$Seconds)
+    $pattern = "\[$($modProps['mod_id'])\] hook $([regex]::Escape($Hook)) reached"
+    $deadline = (Get-Date).AddSeconds($Seconds)
+    while ((Get-ServerLogText $serverDir) -notmatch $pattern) {
+        if ($script:serverProcess.HasExited) { throw "The server stopped while waiting for the hook $Hook." }
+        if ((Get-Date) -gt $deadline) { return $false }
+        Start-Sleep -Milliseconds 500
+    }
+    Write-Host "  hook $Hook reached"
+    return $true
 }
 
 function Wait-SmokeLoaded {
@@ -204,12 +221,8 @@ function Wait-SmokeWorldGeneration {
     # The biomes and structures made so far may hold no animal nor minecart, above all from 1.21.9 on, whose
     # servers load no spawn area: more land is generated until one has some.
     for ($z = 5000; $true; $z += 1000) {
-        try {
-            Wait-SmokeHook 'entity-add:world-generation' -Seconds 5
-            return
-        } catch {
-            if ($z -gt 14000) { throw }
-        }
+        if (Test-SmokeHook 'entity-add:world-generation' -Seconds 5) { return }
+        if ($z -gt 14000) { throw "World generation added no entity in the land up to z $z." }
         $land = "4000 $z 4239 $($z + 239)"
         Write-Host "  no entity from world generation yet, generating $land"
         Invoke-SmokeRcon -Command "forceload add $land" -Pattern '^Marked .+ chunks' | Out-Null
@@ -259,13 +272,39 @@ function Invoke-SmokeWorldHooks {
         Start-Sleep -Seconds (5 * ($attempt - 1))
         Invoke-SmokeRcon -Command "forceload add $area" -Pattern '^Marked .+ chunks' | Out-Null
         Wait-SmokeLoaded $areaBlocks
-        try {
-            Wait-SmokeHook 'entity-add:disk' -Seconds 5
-            break
-        } catch {
-            if ($attempt -eq 4) { throw }
-        }
+        if (Test-SmokeHook 'entity-add:disk' -Seconds 5) { break }
+        if ($attempt -eq 4) { throw 'The entities came back from disk without reaching their hook, in 4 attempts.' }
     }
+}
+
+function Set-SmokePauseWhenEmpty {
+    # server.properties for the next boot; versions before 1.21.2 ignore the setting.
+    param([int]$Seconds)
+    $path = Join-Path $serverDir 'server.properties'
+    $lines = @(Get-Content -LiteralPath $path) -replace '^pause-when-empty-seconds=.*', "pause-when-empty-seconds=$Seconds"
+    Set-Content -LiteralPath $path -Encoding ascii -Value $lines
+}
+
+function Invoke-SmokePausedServer {
+    # An incident over for longer than closeAfterSeconds stays open while the empty server is paused,
+    # and closes once the server runs again: a sprint wakes it without a player, also to load the chunk.
+    Set-SmokeConfig '{"incidents": {"closeAfterSeconds": 1}, "rules": [{"name": "hoppers", "kind": "blocks", "targets": ["minecraft:hopper"], "limit": 2}]}' | Out-Null
+    Invoke-SmokeRcon -Command 'forceload add 4480 4480' -Pattern '^Marked chunk' | Out-Null
+    Invoke-SmokeRcon -Command 'tick sprint 1d' -Pattern 'sprint' | Out-Null
+    Wait-SmokeLoaded @('4480 200 4480')
+    $offset = Get-SmokeLogOffset
+    Invoke-SmokeRcon -Command 'tick sprint stop' | Out-Null
+    Wait-SmokeLog -Offset $offset -Pattern 'Server empty for 1 seconds, pausing' | Out-Null
+    Invoke-SmokeRcon -Command 'fill 4482 200 4482 4484 200 4482 minecraft:hopper' -Pattern 'Successfully filled' | Out-Null
+    Wait-SmokeLog -Offset $offset -Pattern '\[Chunk Limits\] #\d+ hoppers 3/2 at minecraft:overworld \d+ 200 4482, chunk 280 280' | Out-Null
+    Invoke-SmokeRcon -Command 'fill 4482 200 4482 4484 200 4482 minecraft:air' -Pattern 'Successfully filled' | Out-Null
+    $closed = '\[Chunk Limits\] #\d+ hoppers closed at 0/2 in minecraft:overworld chunk 280 280'
+    Start-Sleep -Seconds 4
+    if ((Get-ServerLogText $serverDir).Substring($offset) -match $closed) { throw 'The incident closed while the server was paused.' }
+    Invoke-SmokeRcon -Command 'tick sprint 60' -Pattern 'sprint' | Out-Null
+    Wait-SmokeLog -Offset $offset -Pattern $closed | Out-Null
+    Invoke-SmokeRcon -Command 'forceload remove 4480 4480' -Pattern '^Unmarked chunk' | Out-Null
+    Write-Host '  an incident that was over stayed open while the empty server was paused, and closed once it ran again'
 }
 
 function Invoke-SmokeScenarios {
@@ -279,5 +318,6 @@ function Invoke-SmokeScenarios {
         Invoke-SmokeWorldHooks
         Invoke-SmokeLimits -JavaExe $JavaExe
     } | Out-Null
+    Set-SmokePauseWhenEmpty 1
     Invoke-SmokeBrokenConfig -JavaExe $JavaExe -LaunchArgs $LaunchArgs
 }
