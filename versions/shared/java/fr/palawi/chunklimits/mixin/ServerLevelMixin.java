@@ -17,8 +17,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Marks the adds of an entity that arrives through a portal or a cross-dimension teleport and of one
- * that comes back with its player, and clears at the start of each level tick, where no add is running, the marks left by a teleport, a
- * world generation or a command that ended with an exception.
+ * that comes back with its player, and clears at the start of each level tick, where no add is
+ * running, the marks left by a teleport, a world generation or a command that ended with an exception.
  */
 @Mixin(ServerLevel.class)
 abstract class ServerLevelMixin {
@@ -36,7 +36,8 @@ abstract class ServerLevelMixin {
     }
 
     // The mount a player left the game on, with its passengers: the game saves it with the player, then
-    // adds it back before the player rides it. Also a parrot that leaves a shoulder.
+    // adds it back before the player rides it. The parrot that leaves a shoulder comes this way too:
+    // it is tamed, so no rule counts it anyway.
     @Inject(method = "addWithUUID", at = @At("HEAD"))
     private void chunklimits$enterAddBack(Entity entity, CallbackInfoReturnable<Boolean> cir) {
         EntityAdds.TRACKER.enterSpared();
