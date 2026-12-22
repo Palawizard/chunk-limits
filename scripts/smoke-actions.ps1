@@ -94,8 +94,7 @@ function Invoke-SmokeDenials {
     Invoke-SmokeRcon -Command "kill @e[type=!minecraft:player,x=$x0,y=190,z=$z0,dx=16,dy=40,dz=16]" | Out-Null
     Clear-SmokeWildEntities -X $x0 -Z $z0 -Types 'minecraft:cow', 'minecraft:frog', 'minecraft:witch', 'minecraft:iron_golem', 'minecraft:cod', 'minecraft:drowned',
         'minecraft:zombified_piglin', 'minecraft:pillager'
-    Write-SmokeConfig $denyRules
-    Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 11 rules' | Out-Null
+    Set-SmokeConfig $denyRules | Out-Null
 
     $offset = Get-SmokeLogOffset
     $plainOffset = (Get-JoinBotLog $serverDir 'PlainBot').Length
@@ -189,13 +188,9 @@ function Invoke-SmokeDenials {
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'cows' -Count 3
     Write-Host '  cows summoned by command went over the limit, and cow eggs from a player and a dispenser were refused and given back'
 
-    # A scheduled function runs its commands without a player or the console. /reload enables a new pack.
-    $pack = Join-Path $serverDir 'smokeworld/datapacks/chunklimits_functions'
-    $functions = Join-Path $pack "data/chunklimits_smoke/$($versionSettings.FunctionFolder)"
-    New-Item -ItemType Directory -Path $functions -Force | Out-Null
-    [System.IO.File]::WriteAllText((Join-Path $pack 'pack.mcmeta'), "{`"pack`": {`"pack_format`": $($versionSettings.DataPackFormat), `"description`": `"smoke functions`"}}")
-    [System.IO.File]::WriteAllText((Join-Path $functions 'cow.mcfunction'), 'summon minecraft:cow 4194.5 200 4003.5 {NoAI:1b,Tags:["cq_function"]}')
-    Invoke-SmokeRcon -Command 'reload' -Pattern 'Reloading' | Out-Null
+    # A scheduled function runs its commands without a player or the console.
+    New-SmokeDatapack -Name 'chunklimits_functions' -File "$($versionSettings.FunctionFolder)/cow.mcfunction" `
+        -Text 'summon minecraft:cow 4194.5 200 4003.5 {NoAI:1b,Tags:["cq_function"]}'
     $deadline = (Get-Date).AddSeconds(15)
     while (($answer = Invoke-SmokeRcon -Command 'schedule function chunklimits_smoke:cow 1t') -notmatch '^Scheduled function') {
         if ((Get-Date) -gt $deadline) { throw "The smoke function was not scheduled in 15 s: $answer" }
@@ -278,7 +273,6 @@ $sourceRules = @'
 '@
 # The mod warns about a target the game does not know.
 if (-not $versionSettings.TrialSpawner) { $sourceRules = $sourceRules -replace '(?m)^.*"breezes".*\r?\n', '' }
-$sourceRuleCount = [regex]::Matches($sourceRules, '"name"').Count
 
 function Wait-SmokeRefusal {
     # Waits for a refusal line of the rule in the chunk after $Offset.
@@ -321,9 +315,8 @@ function Invoke-SmokeDenialSources {
     $chunk = 'minecraft:overworld, chunk 262 250'
     # The new config has no hoppers rule: the reload closes the incident of the hopper placed with
     # the bypass, and says how many it closed, each with its log line.
-    Write-SmokeConfig $sourceRules
     $offset = Get-SmokeLogOffset
-    $answer = Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern "^\[Chunk Limits\] Config reloaded: $sourceRuleCount rules, \d+ incidents? closed by the new config"
+    $answer = Set-SmokeConfig $sourceRules -Then ', \d+ incidents? closed by the new config'
     $closed = [int][regex]::Match($answer, 'rules, (\d+) incident').Groups[1].Value
     $log = (Get-ServerLogText $serverDir).Substring($offset)
     if ($log -notmatch '\[Chunk Limits\] #\d+ hoppers closed at 4/2 in minecraft:overworld chunk 262 250') { throw 'The reload did not log the close of the hopper incident.' }
@@ -420,15 +413,13 @@ function Invoke-SmokeReloadCooldown {
     $refused = 'Refused 1 lodestones in minecraft:overworld, chunk 262 250'
     $staffLine = '\[Chunk Limits\] #\d+ lodestones 1/0 at minecraft:overworld 4203 200 4004'
     $opened = "$staffLine, chunk 262 250"
-    $reloaded = '^\[Chunk Limits\] Config reloaded: 1 rule\b'
     $offset = Get-SmokeLogOffset
     Invoke-SmokeRcon -Command 'setblock 4203 200 4004 minecraft:lodestone' -Pattern 'Changed the block' | Out-Null
     Invoke-SmokeRcon -Command 'item replace entity PlainBot weapon.mainhand with minecraft:lodestone' -Pattern 'Replaced a slot' | Out-Null
     foreach ($round in 1, 2) {
         $roundOffset = Get-SmokeLogOffset
         $plainOffset = (Get-JoinBotLog $serverDir 'PlainBot').Length
-        Write-SmokeConfig (Get-SmokeCooldownRules -Seconds 300)
-        Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern $reloaded | Out-Null
+        Set-SmokeConfig (Get-SmokeCooldownRules -Seconds 300) | Out-Null
         Wait-SmokeLog -Offset $roundOffset -Pattern $opened | Out-Null
         # A player gets one action bar message in two seconds.
         Start-Sleep -Seconds 3
@@ -441,8 +432,7 @@ function Invoke-SmokeReloadCooldown {
         if ($round -eq 1) {
             Wait-JoinBotLog -Name 'StaffBot' -Pattern "chat: $staffLine"
             Wait-SmokeLog -Offset $offset -Pattern $refused | Out-Null
-            Write-SmokeConfig (Get-SmokeCooldownRules -Seconds 300 -Target 'minecraft:lectern')
-            Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '1 incident closed by the new config' | Out-Null
+            Set-SmokeConfig (Get-SmokeCooldownRules -Seconds 300 -Target 'minecraft:lectern') -Then ', 1 incident closed by the new config' | Out-Null
         }
     }
     $lines = [regex]::Matches((Get-JoinBotLog $serverDir 'StaffBot'), "chat: $staffLine").Count
@@ -451,8 +441,7 @@ function Invoke-SmokeReloadCooldown {
     if ($lines -ne 1) { throw "The log has $lines refusal lines for the lodestones over a reload, expected 1 during the cooldown." }
     # Without a cooldown, the refusal that was held back is written.
     $offset = Get-SmokeLogOffset
-    Write-SmokeConfig (Get-SmokeCooldownRules -Seconds 0)
-    Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern $reloaded | Out-Null
+    Set-SmokeConfig (Get-SmokeCooldownRules -Seconds 0) | Out-Null
     Wait-SmokeLog -Offset $offset -Pattern $refused | Out-Null
     Invoke-SmokeRcon -Command 'setblock 4203 200 4004 minecraft:air' -Pattern 'Changed the block' | Out-Null
     Write-Host '  over a reload, a second incident and a second refusal in a chunk gave no new staff line and no new refusal line during the cooldown'
@@ -463,8 +452,7 @@ function Invoke-SmokeVillage {
     # clients: world generation adds its villagers as new mobs, and none of them is refused with a
     # limit of 0. One village in fifty is abandoned and only has zombie villagers, which the rule
     # counts too. It has few of them, only in its houses, so the area reaches 80 blocks from the centre.
-    Write-SmokeConfig $sourceRules
-    Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern "^\[Chunk Limits\] Config reloaded: $sourceRuleCount rules" | Out-Null
+    Set-SmokeConfig $sourceRules | Out-Null
     $found = Invoke-SmokeRcon -Command 'execute positioned -5000 64 -5000 run locate structure #minecraft:village' -Pattern 'nearest|Could not find'
     $at = [regex]::Match($found, 'at \[(-?\d+), ~, (-?\d+)\]')
     if (-not $at.Success) { throw "No village found: $found" }

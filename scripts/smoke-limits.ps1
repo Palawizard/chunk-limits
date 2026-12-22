@@ -23,7 +23,8 @@
 # Boot 2, Invoke-SmokeBrokenConfig: a config file with an error: status says the defaults are in
 # use, reload keeps them and status then says so too, and the file is left as it was; then a
 # config with unknown ids and tags, which reload and status name, and a datapack reload that
-# defines one of the tags, which leaves the list until the pack is disabled.
+# defines one of the tags, which leaves the list until the pack is disabled. On Fabric, this boot
+# has the permission API of the permission mods.
 # Works on Windows PowerShell 5.1 and on PowerShell 7.
 
 $smokeRules = @'
@@ -48,6 +49,27 @@ function Write-SmokeConfig {
     # Without a byte order mark, which Windows PowerShell 5.1 adds with -Encoding utf8.
     param([string]$Text)
     [System.IO.File]::WriteAllText((Get-SmokeConfigPath), $Text)
+}
+
+function Set-SmokeConfig {
+    # Writes the config and reloads it: the answer must give the number of its rules, then $Then, a
+    # pattern for the end of the line. Returns the answer.
+    param([string]$Text, [string]$Then = '')
+    Write-SmokeConfig $Text
+    $count = @(($Text | ConvertFrom-Json).rules).Count
+    $rules = if ($count -eq 1) { '1 rule' } else { "$count rules" }
+    return Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern "^\[Chunk Limits\] Config reloaded: $rules\b$Then"
+}
+
+function New-SmokeDatapack {
+    # Writes a datapack with one file under data/chunklimits_smoke; the game's reload enables a new pack.
+    param([string]$Name, [string]$File, [string]$Text)
+    $pack = Join-Path $serverDir "smokeworld/datapacks/$Name"
+    $path = Join-Path $pack "data/chunklimits_smoke/$File"
+    New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force | Out-Null
+    [System.IO.File]::WriteAllText((Join-Path $pack 'pack.mcmeta'), "{`"pack`": {`"pack_format`": $($versionSettings.DataPackFormat), `"description`": `"$Name`"}}")
+    [System.IO.File]::WriteAllText($path, $Text)
+    Invoke-SmokeRcon -Command 'reload' -Pattern 'Reloading' | Out-Null
 }
 
 function Get-SmokeLogOffset {
@@ -192,6 +214,10 @@ function Invoke-SmokeStarterRules {
     if ((Get-JoinBotLog $serverDir 'PlainBot') -match 'Chunk Limits') { throw 'PlainBot, without op, got an alert line.' }
     Send-SmokeBotRun -Name 'PlainBot' -Command "chunklimits tp $id"
     Wait-JoinBotLog -Name 'PlainBot' -Pattern 'chat: .*command\.unknown'
+    Invoke-SmokeRcon -Command 'cqtest asfake chunklimits status' -Pattern '^asfake refused$' | Out-Null
+    # Each line of an answer stays on its own line, and so do two answers to one command.
+    Invoke-SmokeRcon -Command 'execute as @a at @s run chunklimits here' -Pattern '(?m)^hoppers \d+/48\s[\s\S]*^\[Chunk Limits\] Chunk [\s\S]*^hoppers \d+/48\s' | Out-Null
+    Invoke-SmokeRcon -Command 'execute as @a run chunklimits tp 9999' -Pattern '(?m)^No incident #9999[^\n]*\n+No incident #9999' | Out-Null
     Write-Host '  a starter rule alerted StaffBot with its buttons, and PlainBot got no alert and no tp'
 
     Send-SmokeBotRun -Name 'StaffBot' -Command "chunklimits tp $id"
@@ -253,10 +279,9 @@ function Invoke-SmokeReloadedRules {
     foreach ($dx in 0, 2, 4) {
         Invoke-SmokeRcon -Command "summon minecraft:cow $(4020 + $dx).5 201 4020.5 {NoAI:1b,Tags:[`"cq_kept`"]}" -Pattern 'Summoned' | Out-Null
     }
-    Write-SmokeConfig $smokeRules
     $offset = Get-SmokeLogOffset
     $debugOffset = (Get-SmokeDebugLogText).Length
-    Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config reloaded: 4 rules' | Out-Null
+    Set-SmokeConfig $smokeRules | Out-Null
     $keptCows = [int](Wait-SmokeLog -Offset $offset -Pattern '\[Chunk Limits\] #(\d+) cows 3/2 at minecraft:overworld 402[024] 201 4020, chunk 251 251').Groups[1].Value
     Invoke-SmokeRcon -Command 'kill @e[tag=cq_kept,limit=1]' -Pattern 'Killed' | Out-Null
     Wait-SmokeCount -X 4020 -Z 4020 -Rule 'cows' -Count 2
@@ -426,37 +451,55 @@ function Invoke-SmokeLimits {
     }
 }
 
+function Add-SmokePermissionMod {
+    # Fabric has no permission API of its own: the first boot runs on op levels, and this one with
+    # the API the permission mods bring, and with Fabric API, which most servers have. The test mod
+    # then gives chunklimits.command.status to all and refuses chunklimits.command.top to all.
+    $jars = @(Get-ChildItem -LiteralPath (Join-Path (Get-BandDirectory $loaderConfig) 'build/testmod/permissions') -Filter '*.jar' -File)
+    if ($jars.Count -eq 0) { throw 'The band built no permission API JAR (build/testmod/permissions).' }
+    foreach ($jar in $jars) { Copy-Item -LiteralPath $jar.FullName -Destination (Join-Path $serverDir 'mods') }
+}
+
+function Invoke-SmokePermissionMod {
+    # Without op, only the node that was given. With op (level 2 on this server), not the node that
+    # was refused; the nodes the permission mod does not define follow the op level.
+    Invoke-SmokeRcon -Command 'cqtest asfake chunklimits status' -Pattern '^asfake 1$' | Out-Null
+    Invoke-SmokeRcon -Command 'cqtest asfake chunklimits list' -Pattern '^asfake refused$' | Out-Null
+    Invoke-SmokeRcon -Command 'cqtest asfakeop chunklimits top' -Pattern '^asfake refused$' | Out-Null
+    Invoke-SmokeRcon -Command 'cqtest asfakeop chunklimits here' -Pattern '^asfake \d+$' | Out-Null
+    Invoke-SmokeRcon -Command 'cqtest asfakeop chunklimits reload' -Pattern '^asfake refused$' | Out-Null
+    Write-Host '  with the permission API, a player without op ran the command it was given and no other, an operator was refused the command refused to it, and the other nodes followed the op level'
+}
+
 function Invoke-SmokeBrokenConfig {
     param([string]$JavaExe, [string[]]$LaunchArgs)
     $broken = '{"rules": 3}'
     # A block id in an entity rule and the reverse match nothing either; the two real tags must not be named.
     $typos = '{"rules": [{"name": "hoppers", "kind": "blocks", "targets": ["minecraft:hoppers", "#minecraft:beds", "minecraft:cow", "#chunklimits_smoke:farm"], "limit": 4}, {"name": "cows", "kind": "entities", "targets": ["#minecraft:cowz", "#minecraft:skeletons"], "limit": 2}]}'
     Write-SmokeConfig $broken
-    Invoke-Server -JavaExe $JavaExe -LaunchArgs $LaunchArgs -Boot 'boot 2: broken config' `
-        -ExpectedModError 'config error, defaults in use|reload failed, previous config kept|targets? match(es)? nothing' -WhileRunning {
+    if ($Loader -eq 'fabric') { Add-SmokePermissionMod }
+    Invoke-Server -JavaExe $JavaExe -LaunchArgs $LaunchArgs -Boot 'boot 2: broken config' -WhileRunning {
+        Add-SmokeExpectedError '/ERROR\].*config error, defaults in use'
         Invoke-SmokeRcon -Command 'chunklimits status' -Pattern '^\[Chunk Limits\] Chunk Limits [^,]+, config error, defaults in use: .*rules must be a list of rules' | Out-Null
+        Add-SmokeExpectedError '/ERROR\].*reload failed, previous config kept'
         $offset = Get-SmokeLogOffset
         Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern '^\[Chunk Limits\] Config error, previous config kept: ' | Out-Null
         Wait-SmokeLog -Offset $offset -Pattern 'reload failed, previous config kept: .*rules must be a list of rules' | Out-Null
         Invoke-SmokeRcon -Command 'chunklimits status' -Pattern 'defaults in use: .*; last reload failed, config in use kept: .*rules must be a list of rules' | Out-Null
         $after = [System.IO.File]::ReadAllText((Get-SmokeConfigPath))
         if ($after -ne $broken) { throw "The broken config file was changed: $after" }
+        if ($Loader -eq 'fabric') { Invoke-SmokePermissionMod }
         Write-Host '  a broken config file left the defaults in use, said so in status, and reload kept them, said so too and left the file as it was'
 
-        Write-SmokeConfig $typos
         $unknown = '4 targets match nothing: hoppers minecraft:hoppers, hoppers minecraft:cow, hoppers #chunklimits_smoke:farm, cows #minecraft:cowz'
-        Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern "^\[Chunk Limits\] Config reloaded: 2 rules\s*$unknown" | Out-Null
+        Add-SmokeExpectedError '/WARN\].*targets? match(es)? nothing'
+        Set-SmokeConfig $typos -Then "\s*$unknown" | Out-Null
         Invoke-SmokeRcon -Command 'chunklimits status' -Pattern "config ok; $unknown" | Out-Null
         Write-Host '  reload and status named the ids and tags the game does not know, and only those'
 
-        # A datapack that defines the missing tag; /reload enables a pack it finds.
-        $pack = Join-Path $serverDir 'smokeworld/datapacks/chunklimits_smoke'
-        $tags = Join-Path $pack "data/chunklimits_smoke/tags/$($versionSettings.BlockTagFolder)"
-        New-Item -ItemType Directory -Path $tags -Force | Out-Null
-        [System.IO.File]::WriteAllText((Join-Path $pack 'pack.mcmeta'), "{`"pack`": {`"pack_format`": $($versionSettings.DataPackFormat), `"description`": `"smoke tags`"}}")
-        [System.IO.File]::WriteAllText((Join-Path $tags 'farm.json'), '{"values": ["minecraft:hopper"]}')
+        # A datapack that defines the missing tag.
         $offset = Get-SmokeLogOffset
-        Invoke-SmokeRcon -Command 'reload' -Pattern 'Reloading' | Out-Null
+        New-SmokeDatapack -Name 'chunklimits_smoke' -File "tags/$($versionSettings.BlockTagFolder)/farm.json" -Text '{"values": ["minecraft:hopper"]}'
         $left = '3 targets match nothing: hoppers minecraft:hoppers, hoppers minecraft:cow, cows #minecraft:cowz'
         Wait-SmokeLog -Offset $offset -Pattern $left | Out-Null
         Invoke-SmokeRcon -Command 'chunklimits status' -Pattern "config ok; $left" | Out-Null

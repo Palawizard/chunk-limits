@@ -7,6 +7,8 @@ param(
     [string]$Loader,
     [switch]$SkipBuild,
     [switch]$Fresh,
+    # Another Fabric loader than the band's, to check the oldest one its metadata accepts.
+    [string]$FabricLoader,
     [int]$ServerPort = 25566,
     [int]$RconPort = 25576,
     [int]$TimeoutMinutes = 10
@@ -32,6 +34,7 @@ $versionSettings = Get-MinecraftVersionSettings $band.compileTarget
 
 $modProps = Get-ModProperties
 $bandProps = Get-BandProperties $loaderConfig
+if ($FabricLoader) { $bandProps['fabric_loader_version'] = $FabricLoader }
 $modId = $modProps['mod_id']
 $expectedLine = "[$modId] loaded on $Loader, band $BandId"
 $rconPassword = "$modId-smoke"
@@ -137,53 +140,6 @@ function Reset-ServerState {
     }
 }
 
-function Read-ExactBytes {
-    param([System.IO.Stream]$Stream, [int]$Count)
-    $buffer = New-Object byte[] $Count
-    $offset = 0
-    while ($offset -lt $Count) {
-        $read = $Stream.Read($buffer, $offset, $Count - $offset)
-        if ($read -le 0) { throw 'RCON connection closed.' }
-        $offset += $read
-    }
-    return , $buffer
-}
-
-function Send-RconPacket {
-    param([System.IO.Stream]$Stream, [int]$RequestId, [int]$Type, [string]$Body)
-    $bytes = [System.Text.Encoding]::UTF8.GetBytes($Body)
-    $length = 4 + 4 + $bytes.Length + 2
-    $packet = New-Object byte[] (4 + $length)
-    [Array]::Copy([BitConverter]::GetBytes([int]$length), 0, $packet, 0, 4)
-    [Array]::Copy([BitConverter]::GetBytes($RequestId), 0, $packet, 4, 4)
-    [Array]::Copy([BitConverter]::GetBytes($Type), 0, $packet, 8, 4)
-    [Array]::Copy($bytes, 0, $packet, 12, $bytes.Length)
-    $Stream.Write($packet, 0, $packet.Length)
-    $Stream.Flush()
-}
-
-function Read-RconPacketId {
-    param([System.IO.Stream]$Stream)
-    $lengthBytes = Read-ExactBytes -Stream $Stream -Count 4
-    $payload = Read-ExactBytes -Stream $Stream -Count ([BitConverter]::ToInt32($lengthBytes, 0))
-    return [BitConverter]::ToInt32($payload, 0)
-}
-
-function Stop-ServerWithRcon {
-    $client = New-Object System.Net.Sockets.TcpClient
-    try {
-        $client.Connect('127.0.0.1', $RconPort)
-        $stream = $client.GetStream()
-        $stream.ReadTimeout = 10000
-        Send-RconPacket -Stream $stream -RequestId 1 -Type 3 -Body $rconPassword
-        if ((Read-RconPacketId -Stream $stream) -ne 1) { throw 'RCON authentication failed.' }
-        Send-RconPacket -Stream $stream -RequestId 2 -Type 2 -Body 'stop'
-        Read-RconPacketId -Stream $stream | Out-Null
-    } finally {
-        $client.Dispose()
-    }
-}
-
 function Get-ServerLog {
     $latest = Join-Path $serverDir 'logs/latest.log'
     $stdout = Join-Path $serverDir 'smoke.stdout.log'
@@ -196,8 +152,9 @@ function Get-ServerLog {
 
 function Invoke-Server {
     # Boots the server, runs $WhileRunning once it is ready, stops it over RCON and returns the
-    # log of this boot. A failure in $WhileRunning is thrown after the server stopped.
-    param([string]$JavaExe, [string[]]$LaunchArgs, [string]$Boot, [scriptblock]$WhileRunning, [string]$ExpectedModError)
+    # log of this boot. A failure in $WhileRunning is thrown after the server stopped. The scenes that
+    # cause an error on purpose declare it with Add-SmokeExpectedError; the boot fails without it.
+    param([string]$JavaExe, [string[]]$LaunchArgs, [string]$Boot, [scriptblock]$WhileRunning)
     $stdout = Join-Path $serverDir 'smoke.stdout.log'
     $stderr = Join-Path $serverDir 'smoke.stderr.log'
     Remove-Item -LiteralPath $stdout, $stderr -Force -ErrorAction SilentlyContinue
@@ -228,6 +185,7 @@ function Invoke-Server {
     $killed = $false
     $killError = $null
     $script:serverProcess = $process
+    $script:expectedErrors = New-Object System.Collections.Generic.List[string]
     try {
         while ((Get-Date) -lt $deadline -and -not $process.HasExited) {
             $log = Get-ServerLog
@@ -240,7 +198,7 @@ function Invoke-Server {
             }
             if ($started -and -not $stopSent) {
                 # The RCON listener can open a little after the "Done" line.
-                try { Stop-ServerWithRcon; $stopSent = $true }
+                try { Invoke-Rcon -Port $RconPort -Password $rconPassword -Command 'stop' | Out-Null; $stopSent = $true }
                 catch {
                     $rconFailures++
                     $lastRconError = $_.Exception.Message
@@ -277,7 +235,7 @@ function Invoke-Server {
     if ($process.HasExited) { $exitCode = $process.ExitCode }
     $verdict = Get-SmokeVerdict -Log $log -ModId $modId -ExpectedLine $expectedLine -Started $started `
         -StopSent $stopSent -Killed $killed -ExitCode $exitCode -LastRconError $lastRconError `
-        -TimeoutMinutes $TimeoutMinutes -StdoutPath $stdout -StderrPath $stderr -ExpectedModError $ExpectedModError
+        -TimeoutMinutes $TimeoutMinutes -StdoutPath $stdout -StderrPath $stderr -ExpectedModError $script:expectedErrors.ToArray()
     foreach ($problem in $verdict.Problems) { $problems.Add($problem) }
     if ($problems.Count -gt 0) {
         $nl = [Environment]::NewLine
@@ -328,7 +286,8 @@ if (-not $installed) {
 Write-ServerConfig
 Reset-ServerState -ModJar $modJar -TestModJar $testModJar
 if ($Loader -eq 'fabric') {
-    $launchArgs = @('-Xmx2G', '-jar', 'fabric-server-launch.jar', 'nogui')
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'smoke-log4j2.xml') -Destination $serverDir
+    $launchArgs = @('-Xmx2G', '-Dlog4j.configurationFile=smoke-log4j2.xml', '-jar', 'fabric-server-launch.jar', 'nogui')
 } else {
     $launchArgs = Get-InstallerLaunchArgs
 }

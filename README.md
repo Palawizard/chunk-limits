@@ -7,7 +7,7 @@
 ### Per-chunk limits on entities and blocks for Minecraft servers, with staff alerts
 
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.20.1%20%7C%201.21.1-62B47A?logo=minecraft&logoColor=white)](docs/SUPPORT.md)
-[![Loader](https://img.shields.io/badge/Loader-Forge%20%7C%20NeoForge-2d6a4f)](docs/SUPPORT.md)
+[![Loader](https://img.shields.io/badge/Loader-Forge%20%7C%20NeoForge%20%7C%20Fabric-2d6a4f)](docs/SUPPORT.md)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 <p align="center">
@@ -22,9 +22,9 @@ By default it only reports. Refusing new mobs, refusing blocks placed by players
 - One alert per chunk and rule, with `[Teleport]` and `[Show]` buttons; `[Show]` outlines what is counted, for the staff member who clicked only.
 - Named, tamed and leashed entities, and entities carrying a player, are never counted or removed.
 - Required on the server only. Vanilla clients join.
-- Adds no blocks, items or registry entries. No dependencies beyond the loader.
+- Adds no blocks, items or registry entries. No dependencies beyond the loader, not even Fabric API on Fabric.
 
-Paper and Spigot servers have plugins for this, such as ChunkSpawnerLimiter and Insights. Chunk Limits is a mod for modded servers. It is in beta, for Forge on Minecraft 1.20.1 and NeoForge on Minecraft 1.21.1. Fabric is next.
+Paper and Spigot servers have plugins for this, such as ChunkSpawnerLimiter and Insights. Chunk Limits is a mod for modded servers. It is in beta, for Minecraft 1.20.1 on Forge and Fabric, and Minecraft 1.21.1 on NeoForge and Fabric. Newer versions are next.
 
 ## Installation
 
@@ -97,7 +97,7 @@ Clients from Minecraft 1.21.6 ask for confirmation before they run a clicked com
 | `chunklimits.command.<subcommand>` | op level 2, op level 3 for `reload` |
 | `chunklimits.bypass` | op level 2 |
 
-The nodes go through the loader's permission API, so LuckPerms and other permission mods can grant them.
+On Forge and NeoForge the nodes go through the loader's permission API, so LuckPerms and other permission mods can grant them. On Fabric they work with the mods that bring fabric-permissions-api, such as LuckPerms; without one, the op levels decide.
 
 ## Documentation
 

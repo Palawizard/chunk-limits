@@ -151,6 +151,7 @@ try {
     $verdict = Get-Verdict
     Assert-That ((@($verdict.Problems).Count -eq 0) -and ($verdict.LoadedLine.EndsWith($loaded))) 'Get-SmokeVerdict passes a clean boot and finds the loaded line'
     Test-OneProblem @{ Log = $bootLog.Replace($loaded, '[chunklimits] starting') } "*no '$(Get-LikeLiteral $loaded)' line*" 'Get-SmokeVerdict fails a boot without the loaded line'
+    Test-OneProblem @{ Log = $bootLog.Replace('[chunklimits/]: ', '') } "*does not name the mod's logger*" 'Get-SmokeVerdict fails a log that does not name the loggers'
     Test-OneProblem @{ StopSent = $false; Killed = $true; LastRconError = 'Connection refused' } '*could not be stopped over RCON: Connection refused' 'Get-SmokeVerdict fails a server RCON could not stop'
     Test-OneProblem @{ StopSent = $false; ExitCode = 1; LastRconError = 'Connection refused' } '*stopped by itself with exit code 1 *Connection refused' 'Get-SmokeVerdict says that a server stopped by itself'
     Test-OneProblem @{ Killed = $true; ExitCode = 137 } '*did not exit within 60 s*' 'Get-SmokeVerdict fails a server killed after the stop command'
@@ -171,6 +172,9 @@ try {
         "*about the mod: *$(Get-LikeLiteral $modWarnings[0])" 'Get-SmokeVerdict fails another mod warning when one error is expected'
     Test-OneProblem @{ ExpectedModError = 'config error, defaults in use' } "*did not log the expected error 'config error, defaults in use'*" `
         'Get-SmokeVerdict fails a boot that did not log the error it expects'
+
+    Test-OneProblem @{ Log = "$bootLog$stamp $configError"; ExpectedModError = 'config error, defaults in use', 'reload failed' } "*did not log the expected error 'reload failed'*" `
+        'Get-SmokeVerdict fails a boot that logged only one of the two errors it expects'
 
     $otherFrame = "`tat net.minecraft.server.level.ServerLevel.tick(ServerLevel.java:300)"
     $crash = "[Server thread/ERROR] [minecraft/MinecraftServer]: Encountered an unexpected exception"

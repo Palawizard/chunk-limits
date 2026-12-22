@@ -15,7 +15,7 @@ The version lives in the repository, and pushing a `v<version>` tag publishes ev
 1. On `dev`, move the `CHANGELOG.md` entries from `Unreleased` to a `## [<version>] - <date>` section, and update the links at the bottom (`[Unreleased]` compares from the new tag, `[<version>]` points to its release).
 2. Write `.github/release-notes/v<version>.md`.
 3. Bump `mod_version` in the root `gradle.properties`. The core and every band read it from there.
-4. Run the full checks: build of every band, unit tests, `check-release-artifacts`, and the production-JAR smoke test on every band and loader (`build-all-version-bands.ps1`).
+4. Run the full checks: build of every band, unit tests, `check-release-artifacts`, and the production-JAR smoke test on every band and loader (`build-all-version-bands.ps1`). When a Fabric band is new or its `loader_version_range` changed, run its smoke test on the oldest loader that range accepts too (`prod-smoke.ps1 -FabricLoader <version>`).
 5. Run the CI by hand on `dev` (`gh workflow run ci.yml --ref dev`) and check that `Check the release settings` passed.
 6. Open a pull request from `dev` to `main` so CI runs on the exact commit to release. It is never merged through GitHub: the next step closes it.
 

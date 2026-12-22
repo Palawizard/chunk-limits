@@ -17,6 +17,7 @@ import fr.palawi.chunklimits.core.count.TopChunks;
 import fr.palawi.chunklimits.core.incident.Incident;
 import fr.palawi.chunklimits.core.incident.TeleportSpot;
 import fr.palawi.chunklimits.core.rules.Rule;
+import fr.palawi.chunklimits.mixin.CommandSourceStackAccessor;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.commands.CommandSourceStack;
@@ -26,6 +27,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.rcon.RconConsoleSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -42,7 +44,7 @@ public final class LimitCommands {
                 .requires(LimitCommands::anyCommand)
                 .executes(context -> {
                     String line = ModInfo.versionLine(ChunkLimitsMod.version());
-                    context.getSource().sendSuccess(() -> Component.literal(line), false);
+                    succeed(context, Component.literal(line));
                     return 1;
                 })
                 .then(sub("status", Permission.COMMAND_STATUS).executes(LimitCommands::status))
@@ -149,7 +151,7 @@ public final class LimitCommands {
         ChunkCounter<BlockState, EntityType<?>> counter = state.counter();
         int only = ruleName == null ? -1 : counter.rules().indexOf(ruleName);
         if (ruleName != null && only < 0) {
-            context.getSource().sendFailure(Game.component(CommandLines.unknownRule(ruleName)));
+            fail(context, Game.component(CommandLines.unknownRule(ruleName)));
             return 0;
         }
         TopChunks top = new TopChunks();
@@ -207,12 +209,12 @@ public final class LimitCommands {
         List<ServerLevel> levels = new ArrayList<>();
         context.getSource().getServer().getAllLevels().forEach(levels::add);
         if (incident == null) {
-            context.getSource().sendFailure(Game.component(CommandLines.noIncident(id)));
+            fail(context, Game.component(CommandLines.noIncident(id)));
             return 0;
         }
         ServerLevel level = level(levels, incident.dimension());
         if (level == null) {
-            context.getSource().sendFailure(Game.component(CommandLines.dimensionNotLoaded(incident)));
+            fail(context, Game.component(CommandLines.dimensionNotLoaded(incident)));
             return 0;
         }
         TeleportSpot spot = TeleportSpot.of(incident);
@@ -220,7 +222,7 @@ public final class LimitCommands {
         teleport(player, level, spot.x() + 0.5, y, spot.z() + 0.5);
         // Another mod can cancel a change of dimension, and the game does not say so.
         if (player.serverLevel() != level) {
-            context.getSource().sendFailure(Game.component(CommandLines.notTeleported(incident)));
+            fail(context, Game.component(CommandLines.notTeleported(incident)));
             return 0;
         }
         send(context, List.of(CommandLines.teleported(incident)));
@@ -246,12 +248,12 @@ public final class LimitCommands {
         }
         Incident incident = state.counter().incidents().get(id);
         if (incident == null) {
-            context.getSource().sendFailure(Game.component(CommandLines.noIncident(id)));
+            fail(context, Game.component(CommandLines.noIncident(id)));
             return 0;
         }
         Markers.Answer answer = state.markers().show(state, player, incident);
         if (!answer.shown()) {
-            context.getSource().sendFailure(Game.component(answer.line()));
+            fail(context, Game.component(answer.line()));
             return 0;
         }
         send(context, List.of(answer.line()));
@@ -286,7 +288,7 @@ public final class LimitCommands {
         }
         String error = LimitServer.reload();
         if (error != null) {
-            context.getSource().sendFailure(Game.component(CommandLines.reloadFailed(error)));
+            fail(context, Game.component(CommandLines.reloadFailed(error)));
             return 0;
         }
         LimitServer after = LimitServer.current();
@@ -321,15 +323,28 @@ public final class LimitCommands {
     private static LimitServer state(CommandContext<CommandSourceStack> context) {
         LimitServer state = LimitServer.current();
         if (state == null) {
-            context.getSource().sendFailure(Component.literal("Chunk Limits is not running"));
+            fail(context, Component.literal("Chunk Limits is not running"));
         }
         return state;
     }
 
     private static void send(CommandContext<CommandSourceStack> context, List<AlertLine> lines) {
-        for (AlertLine line : lines) {
-            Component component = Game.component(line);
-            context.getSource().sendSuccess(() -> component, false);
-        }
+        lines.forEach(line -> succeed(context, Game.component(line)));
+    }
+
+    private static void succeed(CommandContext<CommandSourceStack> context, Component line) {
+        Component ended = ended(context, line);
+        context.getSource().sendSuccess(() -> ended, false);
+    }
+
+    private static void fail(CommandContext<CommandSourceStack> context, Component line) {
+        context.getSource().sendFailure(ended(context, line));
+    }
+
+    /** The game sticks the messages of an RCON answer together; Forge and NeoForge end each with a line break. */
+    private static Component ended(CommandContext<CommandSourceStack> context, Component line) {
+        boolean stuck = BandInfo.LOADER.equals("fabric")
+                && ((CommandSourceStackAccessor) context.getSource()).chunklimits$source() instanceof RconConsoleSource;
+        return stuck ? Component.empty().append(line).append("\n") : line;
     }
 }

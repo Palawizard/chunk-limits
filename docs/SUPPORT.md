@@ -15,9 +15,11 @@ Side: required on the server only. Vanilla clients join.
 | Band | Compiles against | Declared | Java | Loader | Release |
 |---|---|---|---|---|---|
 | 1.21 to 1.21.4 | 1.21.1 | 1.21.1 | 21 | NeoForge 21.1.x | 0.1.0 |
+| 1.21 to 1.21.4 | 1.21.1 | 1.21.1 | 21 | Fabric loader 0.15.11 or later | 0.2.0 |
 | 1.20 to 1.20.1 | 1.20.1 | 1.20.1 | 17 | Forge 47.x | 0.1.1 |
+| 1.20 to 1.20.1 | 1.20.1 | 1.20.1 | 17 | Fabric loader 0.16.10 or later | 0.2.0 |
 
-Fabric 1.20.1 and 1.21.1, then 26.x up to the latest release, are planned before 1.0.0 (ADR-003 in [DECISIONS.md](DECISIONS.md)).
+The Fabric JARs do not need Fabric API. 26.x up to the latest release, then the versions from 1.20.2 to 1.21.11, are planned before 1.0.0 (ADR-003 and ADR-006 in [DECISIONS.md](DECISIONS.md)).
 
 ## Toolchains
 
@@ -26,7 +28,8 @@ Fabric 1.20.1 and 1.21.1, then 26.x up to the latest release, are planned before
 | `core/` | 9.x | Java 21 | none (compiles with release 17) |
 | NeoForge 1.21.1 band | 9.x | Java 25 | ModDevGradle 2 |
 | Forge 1.20.1 band | 8.x | Java 21 | ForgeGradle 6 with the Mixin plugin |
+| Fabric bands | 9.x | Java 25 | Fabric Loom |
 
 ## Mappings
 
-Every band uses Mojang official names. Forge 1.20.1 runs with SRG names, so its build maps the JAR back to them and adds a refmap for the mixins.
+Every band uses Mojang official names. Forge 1.20.1 runs with SRG names, so its build maps the JAR back to them and adds a refmap for the mixins. Fabric runs with intermediary names: Loom maps the JAR and the mixin targets to them, with no refmap.

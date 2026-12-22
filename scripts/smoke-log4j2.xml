@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The log of the Fabric smoke servers. The game's own config names no logger and writes no
+     debug.log; Forge and NeoForge do both, and the smoke test reads both: same line format and files. -->
+<Configuration status="WARN">
+    <Properties>
+        <Property name="line">[%d{ddMMMyyyy HH:mm:ss.SSS}] [%t/%level] [%logger/]: %msg{nolookups}%n</Property>
+    </Properties>
+    <Appenders>
+        <Console name="Console" target="SYSTEM_OUT">
+            <PatternLayout pattern="${line}"/>
+            <ThresholdFilter level="INFO"/>
+        </Console>
+        <File name="Latest" fileName="logs/latest.log" append="false">
+            <PatternLayout pattern="${line}"/>
+            <ThresholdFilter level="INFO"/>
+        </File>
+        <File name="Debug" fileName="logs/debug.log" append="false">
+            <PatternLayout pattern="${line}"/>
+        </File>
+    </Appenders>
+    <Loggers>
+        <Logger name="chunklimits" level="DEBUG"/>
+        <Root level="INFO">
+            <AppenderRef ref="Console"/>
+            <AppenderRef ref="Latest"/>
+            <AppenderRef ref="Debug"/>
+        </Root>
+    </Loggers>
+</Configuration>

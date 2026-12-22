@@ -28,6 +28,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.players.PlayerList;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
@@ -67,7 +68,10 @@ import net.minecraft.world.phys.Vec3;
  *   <li>{@code framemap <frame>} puts a new map of the place in that item frame, and {@code mapmarkers}
  *       answers how many markers all these maps show, which is one for each still in its frame;
  *   <li>{@code raid <pos>} has a pillager join a raid at that position as the waves do, on a later
- *       task of the server: what a command adds is always let through.
+ *       task of the server: what a command adds is always let through;
+ *   <li>{@code asfake <command>} runs a command as a fake player without op, and answers its result or
+ *       that the player may not run it; {@code asfakeop <command>} makes the player an operator for
+ *       the time of the command.
  * </ul>
  *
  * <p>An item named {@value #THROWING_ITEM} throws as it is dropped, as the loot of a broken modded
@@ -128,7 +132,37 @@ public final class CqTestCommands {
                 .then(Commands.literal("mapmarkers").executes(CqTestCommands::mapMarkers))
                 .then(Commands.literal("raid")
                         .then(Commands.argument("pos", BlockPosArgument.blockPos())
-                                .executes(CqTestCommands::raid))));
+                                .executes(CqTestCommands::raid)))
+                .then(Commands.literal("asfake")
+                        .then(Commands.argument("command", StringArgumentType.greedyString())
+                                .executes(context -> asFake(context, fakePlayer, false))))
+                .then(Commands.literal("asfakeop")
+                        .then(Commands.argument("command", StringArgumentType.greedyString())
+                                .executes(context -> asFake(context, fakePlayer, true)))));
+    }
+
+    private static int asFake(
+            CommandContext<CommandSourceStack> context,
+            Function<ServerLevel, ? extends ServerPlayer> fakePlayer,
+            boolean op) {
+        CommandSourceStack source = context.getSource();
+        ServerPlayer player = fakePlayer.apply(source.getLevel());
+        PlayerList players = source.getServer().getPlayerList();
+        String command = StringArgumentType.getString(context, "command");
+        if (op) {
+            players.op(player.getGameProfile());
+        }
+        try {
+            CommandSourceStack fake = player.createCommandSourceStack().withSuppressedOutput();
+            int result = source.getServer().getCommands().getDispatcher().execute(command, fake);
+            return answer(context, "asfake " + result);
+        } catch (CommandSyntaxException e) {
+            return answer(context, "asfake refused");
+        } finally {
+            if (op) {
+                players.deop(player.getGameProfile());
+            }
+        }
     }
 
     private static int frameMap(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {

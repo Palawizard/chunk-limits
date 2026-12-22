@@ -4,11 +4,13 @@
   "package": "fr.palawi.chunklimits.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "AbstractHorseAccessor",
     "AllayMixin",
     "BedItemMixin",
     "BlockItemMixin",
     "CarvedPumpkinBlockMixin",
     "CommandExecutionMixin",
+    "CommandSourceStackAccessor",
     "CommandsMixin",
     "DoubleHighBlockItemMixin",
     "EntityMixin",

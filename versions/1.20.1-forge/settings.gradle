@@ -1,7 +1,8 @@
 pluginManagement {
     repositories {
-        gradlePluginPortal()
+        // First: the portal sends ForgeGradle to Maven Central, which refuses busy CI addresses.
         maven { url = 'https://maven.minecraftforge.net/' }
+        gradlePluginPortal()
     }
 }
 

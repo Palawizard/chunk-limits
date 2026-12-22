@@ -1,0 +1,52 @@
+// Applied by every Fabric band after versions/shared/band.gradle.
+
+repositories {
+    mavenCentral()
+}
+
+// The permission API and Fabric API, which most Fabric servers have: the smoke test adds them to the
+// server of its second boot (build/testmod/permissions).
+configurations {
+    smokePermissions
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${project.fabric_loader_version}"
+    // Compiled against, never shipped nor required: the permission mods bring it (FabricPermissions).
+    modCompileOnly("me.lucko:fabric-permissions-api:${project.fabric_permissions_version}") { transitive = false }
+    modCompileOnly fabricApi.module('fabric-api-base', project.fabric_api_version)
+    smokePermissions("me.lucko:fabric-permissions-api:${project.fabric_permissions_version}") { transitive = false }
+    smokePermissions("net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}") { transitive = false }
+}
+
+loom {
+    mods {
+        chunklimits {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+// Loom only maps the release JAR to the names the server runs with. Its task class is not on the
+// classpath of an applied script.
+def remapJarTask = loom.class.classLoader.loadClass('net.fabricmc.loom.task.RemapJarTask')
+
+tasks.named('testmodJar', Jar) {
+    destinationDirectory = layout.buildDirectory.dir('devlibs')
+}
+
+def remapTestmodJar = tasks.register('remapTestmodJar', remapJarTask) {
+    inputFile = tasks.named('testmodJar', Jar).flatMap { it.archiveFile }
+    archiveFileName = tasks.named('testmodJar', Jar).flatMap { it.archiveFileName }
+    destinationDirectory = layout.buildDirectory.dir('testmod')
+    addNestedDependencies = false
+}
+
+def smokePermissionsJars = tasks.register('smokePermissionsJars', Sync) {
+    from configurations.smokePermissions
+    into layout.buildDirectory.dir('testmod/permissions')
+}
+
+tasks.named('build') { dependsOn remapTestmodJar, smokePermissionsJars }

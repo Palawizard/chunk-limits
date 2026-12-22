@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "cqtest",
+  "version": "0.0.0",
+  "name": "Chunk Limits test mod (dev only)",
+  "description": "Server-side helpers for the Chunk Limits smoke tests. Never published.",
+  "license": "MIT",
+  "environment": "*",
+  "mixins": ["cqtest.mixins.json"],
+  "entrypoints": {
+    "main": ["fr.palawi.chunklimits.testmod.fabric.CqTestFabric"]
+  }
+}

@@ -86,10 +86,11 @@ function Get-SmokeVerdict {
         [int]$TimeoutMinutes,
         [string]$StdoutPath,
         [string]$StderrPath,
-        # A pattern for the mod's error lines this boot expects (a scenario that checks an error):
-        # at least one must be logged, and those are not counted as problems. Null for none.
-        [string]$ExpectedModError
+        # Patterns for the error lines this boot expects (the scenarios that check an error): each
+        # must be logged, and none of their lines counts as a problem. Empty for none.
+        [string[]]$ExpectedModError
     )
+    $expected = @($ExpectedModError | Where-Object { $_ }) -join '|'
     $nl = [Environment]::NewLine
     $problems = New-Object System.Collections.Generic.List[string]
     $loadedLine = $null
@@ -104,6 +105,8 @@ function Get-SmokeVerdict {
         $lines = $Log -split "`r?`n"
         $loadedLine = $lines | Where-Object { $_.Contains($ExpectedLine) } | Select-Object -First 1
         if (-not $loadedLine) { $problems.Add("the log has no '$ExpectedLine' line.") }
+        # The checks below find the mod's warnings by the name of its logger.
+        elseif ($loadedLine -notmatch "\[$ModId/[^\]]*\]: ") { $problems.Add("the log does not name the mod's logger: $($loadedLine.Trim())") }
         if (-not $StopSent -and $null -ne $ExitCode -and -not $Killed) {
             $problems.Add("it stopped by itself with exit code $ExitCode before the stop command. Last RCON error: $LastRconError")
         } elseif (-not $StopSent) {
@@ -124,11 +127,11 @@ function Get-SmokeVerdict {
         # Mixin messages about the mod's mixin config or refmap.
         $modPattern = "/(WARN|ERROR)\].*(\[$ModId/|mod:$ModId|$ModId\.(mixins|refmap)\.json)"
         $modProblem = @($lines | Where-Object {
-                $_ -match $modPattern -and -not ($ExpectedModError -and $_ -match $ExpectedModError)
+                $_ -match $modPattern -and -not ($expected -and $_ -match $expected)
             }) | Select-Object -First 1
         if ($modProblem) { $problems.Add("it logged a warning or an error about the mod: $($modProblem.Trim())") }
-        if ($ExpectedModError -and -not @($lines | Where-Object { $_ -match $modPattern -and $_ -match $ExpectedModError })) {
-            $problems.Add("the mod did not log the expected error '$ExpectedModError'.")
+        foreach ($pattern in @($ExpectedModError | Where-Object { $_ })) {
+            if (-not @($lines -match $pattern)) { $problems.Add("the server did not log the expected error '$pattern'.") }
         }
         # A stack trace that goes through the mod, whatever logger wrote it: the mod's package, or a
         # method its mixins added to a game class (handler$abc000$<modId>$name). The trace of an
@@ -136,7 +139,7 @@ function Get-SmokeVerdict {
         $expectedTrace = $false
         foreach ($line in $lines) {
             if ($line -match '/(TRACE|DEBUG|INFO|WARN|ERROR|FATAL)\]') {
-                $expectedTrace = $ExpectedModError -and $line -match $ExpectedModError
+                $expectedTrace = $expected -and $line -match $expected
             } elseif (-not $expectedTrace -and $line -match "^\s+at .*[.`$]$ModId[.`$]") {
                 $problems.Add("it logged an exception thrown through the mod: $($line.Trim())")
                 break
@@ -188,17 +191,18 @@ function Read-RconReply {
     }
 }
 
-function Invoke-Rcon {
-    # Sends one command and returns the server's answer. The listener opens a little after the
-    # "Done" line, so the connection and the login are retried; the command is sent only once.
-    param([int]$Port, [string]$Password, [string]$Command, [int]$Retries = 0)
+function Open-RconConnection {
+    # Connects and logs in; the caller disposes the returned Client. The listener opens a little
+    # after the "Done" line, so both are retried.
+    param([int]$Port, [string]$Password, [int]$Retries = 0)
     $attempt = 0
     while ($true) {
         $client = New-Object System.Net.Sockets.TcpClient
         try {
             $client.Connect('127.0.0.1', $Port)
             $stream = $client.GetStream()
-            $stream.ReadTimeout = 15000
+            # A command such as forceload answers once its chunks are generated.
+            $stream.ReadTimeout = 60000
             Send-RconRequest -Stream $stream -RequestId 1 -Type 3 -Body $Password
             $loginId = (Read-RconReply -Stream $stream).Id
             break
@@ -212,16 +216,27 @@ function Invoke-Rcon {
             Start-Sleep -Seconds 1
         }
     }
+    if ($loginId -ne 1) {
+        $client.Dispose()
+        throw "RCON on port ${Port}: wrong password."
+    }
+    return [pscustomobject]@{ Client = $client; Stream = $stream }
+}
+
+function Invoke-Rcon {
+    # Sends one command on its own connection and returns the server's answer. Only the connection is
+    # retried; the command is sent once.
+    param([int]$Port, [string]$Password, [string]$Command, [int]$Retries = 0)
+    $rcon = Open-RconConnection -Port $Port -Password $Password -Retries $Retries
     try {
-        if ($loginId -ne 1) { throw 'wrong password.' }
-        Send-RconRequest -Stream $stream -RequestId 2 -Type 2 -Body $Command
-        $answer = (Read-RconReply -Stream $stream).Body.Trim()
+        Send-RconRequest -Stream $rcon.Stream -RequestId 2 -Type 2 -Body $Command
+        $answer = (Read-RconReply -Stream $rcon.Stream).Body.Trim()
         Write-Host "  rcon> $Command -> $answer"
         return $answer
     } catch {
         throw "RCON '$Command' on port ${Port} failed: $($_.Exception.Message)"
     } finally {
-        $client.Dispose()
+        $rcon.Client.Dispose()
     }
 }
 

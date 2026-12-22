@@ -1,6 +1,6 @@
 {
   "policy": "Each band compiles against one Minecraft patch in its range. A band's metadata only declares the patches that passed the production-JAR smoke test, so declaredRange starts at the compile target and grows toward bandRange as patches are smoke tested. Loader versions live in each band's gradle.properties.",
-  "gradleJavaPolicy": "gradleJava is the Java version Gradle itself runs on for each project, as opposed to java, the release the band compiles for. The core runs on 21; the NeoForge bands use Gradle 9.x on Java 25; the ForgeGradle 6 bands use Gradle 8.14 on Java 21, since Gradle 8.14 runs on Java 24 at most.",
+  "gradleJavaPolicy": "gradleJava is the Java version Gradle itself runs on for each project, as opposed to java, the release the band compiles for. The core runs on 21; the NeoForge and Fabric bands use Gradle 9.x on Java 25; the ForgeGradle 6 bands use Gradle 8.14 on Java 21, since Gradle 8.14 runs on Java 24 at most.",
   "core": { "path": "core", "gradleJava": 21 },
   "bands": [
     {
@@ -11,7 +11,8 @@
       "declaredRange": "[1.20.1]",
       "java": 17,
       "loaders": {
-        "forge": { "path": "versions/1.20.1-forge", "artifact": "chunk-limits-1.20.1-forge", "gradleJava": 21 }
+        "forge": { "path": "versions/1.20.1-forge", "artifact": "chunk-limits-1.20.1-forge", "gradleJava": 21 },
+        "fabric": { "path": "versions/1.20.1-fabric", "artifact": "chunk-limits-1.20.1-fabric", "gradleJava": 25 }
       }
     },
     {
@@ -22,7 +23,8 @@
       "declaredRange": "[1.21.1]",
       "java": 21,
       "loaders": {
-        "neoforge": { "path": "versions/1.21.1-neoforge", "artifact": "chunk-limits-1.21.1-neoforge", "gradleJava": 25 }
+        "neoforge": { "path": "versions/1.21.1-neoforge", "artifact": "chunk-limits-1.21.1-neoforge", "gradleJava": 25 },
+        "fabric": { "path": "versions/1.21.1-fabric", "artifact": "chunk-limits-1.21.1-fabric", "gradleJava": 25 }
       }
     }
   ]
