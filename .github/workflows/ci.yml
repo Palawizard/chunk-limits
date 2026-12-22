@@ -144,17 +144,14 @@ jobs:
               else $group + {name: "build only", artifact: $group.cache, smoke: false, loaders: $loaders} end]}' versions/version-matrix.json)
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
-      # One CurseForge file per band and loader. CurseForge gets the band's declaredRange, the patches
-      # that passed the production-JAR smoke test; it is read on every run so a range the jq below
-      # cannot list fails before any tag.
+      # One CurseForge file per band and loader, for the Minecraft patches its metadata declares: those
+      # of "patches" and the one it compiles against.
       - name: List the CurseForge files
         id: publish
         run: |
-          publish=$(jq -c '{include: [.bands[] as $b
-            | (if ($b.declaredRange | test("^\\[[^][(),]+\\]$")) then ($b.declaredRange | ltrimstr("[") | rtrimstr("]"))
-               else error("declaredRange \($b.declaredRange) of band \($b.id) is not a single patch: extend this jq to list its patches") end) as $game
-            | $b.loaders | to_entries[]
-            | {target: $b.compileTarget, game: $game, loader: .key, artifact: .value.artifact,
+          publish=$(jq -c '{include: [.bands[] as $b | $b.loaders | to_entries[]
+            | {target: $b.compileTarget, game: ([(.value.patches // {} | keys_unsorted[]), $b.compileTarget] | join("\n")),
+               loader: .key, artifact: .value.artifact,
                loaderName: {forge: "Forge", neoforge: "NeoForge", fabric: "Fabric"}[.key]}]}' versions/version-matrix.json)
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
 
@@ -162,7 +159,7 @@ jobs:
     name: ${{ matrix.band }} ${{ matrix.name }}
     needs: bands
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.bands.outputs.matrix) }}
@@ -231,6 +228,19 @@ jobs:
           BAND: ${{ matrix.band }}
           LOADER: ${{ matrix.name }}
         run: ./scripts/prod-smoke.ps1 -BandId $env:BAND -Loader $env:LOADER -SkipBuild
+
+      # The other Minecraft patches the JAR declares, with the same JAR.
+      - name: Smoke test the release JAR on the other patches
+        if: matrix.smoke && matrix.loaders[0].patches && github.event_name != 'pull_request'
+        shell: pwsh
+        env:
+          BAND: ${{ matrix.band }}
+          LOADER: ${{ matrix.name }}
+          PATCHES: ${{ toJSON(matrix.loaders[0].patches) }}
+        run: |
+          foreach ($minecraft in ($env:PATCHES | ConvertFrom-Json).PSObject.Properties.Name) {
+            ./scripts/prod-smoke.ps1 -BandId $env:BAND -Loader $env:LOADER -SkipBuild -Minecraft $minecraft
+          }
 
       - name: Upload server logs
         if: failure()
@@ -406,5 +416,6 @@ jobs:
           version-type: beta
           changelog-file: .github/release-notes/${{ github.ref_name }}.md
           loaders: ${{ matrix.loader }}
-          game-versions: ${{ matrix.game }}
+          game-versions: |
+            ${{ matrix.game }}
           retry-attempts: 1

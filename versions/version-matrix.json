@@ -1,5 +1,5 @@
 {
-  "policy": "Each band compiles against one Minecraft patch in its range. A band's metadata only declares the patches that passed the production-JAR smoke test, so declaredRange starts at the compile target and grows toward bandRange as patches are smoke tested. Loader versions live in each band's gradle.properties.",
+  "policy": "Each band compiles against one Minecraft patch, the last of those in its id. The metadata of a JAR only declares the patches that passed the production-JAR smoke test: that one, and those of patches with the loader version they were tested with. Other loader versions live in each band's gradle.properties.",
   "gradleJavaPolicy": "gradleJava is the Java version Gradle itself runs on for each project, as opposed to java, the release the band compiles for. The core runs on 21; the NeoForge and Fabric bands and the ForgeGradle 7 bands use Gradle 9.x on Java 25; the ForgeGradle 6 bands use Gradle 8.14 on Java 21, since Gradle 8.14 runs on Java 24 at most.",
   "core": { "path": "core", "gradleJava": 21 },
   "bands": [
@@ -7,8 +7,6 @@
       "id": "1.20-1.20.1",
       "tier": "A",
       "compileTarget": "1.20.1",
-      "bandRange": "[1.20,1.20.2)",
-      "declaredRange": "[1.20.1]",
       "java": 17,
       "loaders": {
         "forge": { "path": "versions/1.20.1-forge", "artifact": "chunk-limits-1.20.1-forge", "gradleJava": 21 },
@@ -19,8 +17,6 @@
       "id": "1.20.2",
       "tier": "C",
       "compileTarget": "1.20.2",
-      "bandRange": "[1.20.2]",
-      "declaredRange": "[1.20.2]",
       "java": 17,
       "loaders": {
         "forge": { "path": "versions/1.20.2-forge", "artifact": "chunk-limits-1.20.2-forge", "gradleJava": 21 },
@@ -32,8 +28,6 @@
       "id": "1.20.3-1.20.4",
       "tier": "B",
       "compileTarget": "1.20.4",
-      "bandRange": "[1.20.3,1.20.4]",
-      "declaredRange": "[1.20.4]",
       "java": 17,
       "loaders": {
         "forge": { "path": "versions/1.20.4-forge", "artifact": "chunk-limits-1.20.4-forge", "gradleJava": 21 },
@@ -45,8 +39,6 @@
       "id": "1.20.5-1.20.6",
       "tier": "B",
       "compileTarget": "1.20.6",
-      "bandRange": "[1.20.5,1.20.6]",
-      "declaredRange": "[1.20.6]",
       "java": 21,
       "loaders": {
         "forge": { "path": "versions/1.20.6-forge", "artifact": "chunk-limits-1.20.6-forge", "gradleJava": 21 },
@@ -58,8 +50,6 @@
       "id": "1.21-1.21.1",
       "tier": "A",
       "compileTarget": "1.21.1",
-      "bandRange": "[1.21,1.21.1]",
-      "declaredRange": "[1.21.1]",
       "java": 21,
       "loaders": {
         "forge": { "path": "versions/1.21.1-forge", "artifact": "chunk-limits-1.21.1-forge", "gradleJava": 21 },
@@ -71,8 +61,6 @@
       "id": "1.21.2-1.21.3",
       "tier": "C",
       "compileTarget": "1.21.3",
-      "bandRange": "[1.21.2,1.21.3]",
-      "declaredRange": "[1.21.3]",
       "java": 21,
       "loaders": {
         "forge": { "path": "versions/1.21.3-forge", "artifact": "chunk-limits-1.21.3-forge", "gradleJava": 21 },
@@ -84,8 +72,6 @@
       "id": "1.21.4",
       "tier": "B",
       "compileTarget": "1.21.4",
-      "bandRange": "[1.21.4]",
-      "declaredRange": "[1.21.4]",
       "java": 21,
       "loaders": {
         "forge": { "path": "versions/1.21.4-forge", "artifact": "chunk-limits-1.21.4-forge", "gradleJava": 21 },
@@ -97,8 +83,6 @@
       "id": "1.21.5",
       "tier": "B",
       "compileTarget": "1.21.5",
-      "bandRange": "[1.21.5]",
-      "declaredRange": "[1.21.5]",
       "java": 21,
       "loaders": {
         "forge": { "path": "versions/1.21.5-forge", "artifact": "chunk-limits-1.21.5-forge", "gradleJava": 21 },
@@ -110,8 +94,6 @@
       "id": "1.21.6-1.21.8",
       "tier": "B",
       "compileTarget": "1.21.8",
-      "bandRange": "[1.21.6,1.21.8]",
-      "declaredRange": "[1.21.8]",
       "java": 21,
       "loaders": {
         "forge": { "path": "versions/1.21.8-forge", "artifact": "chunk-limits-1.21.8-forge", "gradleJava": 21 },
@@ -123,8 +105,6 @@
       "id": "1.21.9-1.21.10",
       "tier": "B",
       "compileTarget": "1.21.10",
-      "bandRange": "[1.21.9,1.21.10]",
-      "declaredRange": "[1.21.10]",
       "java": 21,
       "loaders": {
         "forge": { "path": "versions/1.21.10-forge", "artifact": "chunk-limits-1.21.10-forge", "gradleJava": 21 },
@@ -136,8 +116,6 @@
       "id": "1.21.11",
       "tier": "A",
       "compileTarget": "1.21.11",
-      "bandRange": "[1.21.11]",
-      "declaredRange": "[1.21.11]",
       "java": 21,
       "loaders": {
         "forge": { "path": "versions/1.21.11-forge", "artifact": "chunk-limits-1.21.11-forge", "gradleJava": 25 },
@@ -149,8 +127,6 @@
       "id": "26.1-26.1.2",
       "tier": "B",
       "compileTarget": "26.1.2",
-      "bandRange": "[26.1,26.1.2]",
-      "declaredRange": "[26.1.2]",
       "java": 25,
       "loaders": {
         "forge": { "path": "versions/26.1.2-forge", "artifact": "chunk-limits-26.1.2-forge", "gradleJava": 25 },
@@ -162,8 +138,6 @@
       "id": "26.2",
       "tier": "B",
       "compileTarget": "26.2",
-      "bandRange": "[26.2]",
-      "declaredRange": "[26.2]",
       "java": 25,
       "loaders": {
         "forge": { "path": "versions/26.2-forge", "artifact": "chunk-limits-26.2-forge", "gradleJava": 25 },
@@ -175,8 +149,6 @@
       "id": "26.3",
       "tier": "A",
       "compileTarget": "26.3",
-      "bandRange": "[26.3]",
-      "declaredRange": "[26.3]",
       "java": 25,
       "loaders": {
         "forge": { "path": "versions/26.3-forge", "artifact": "chunk-limits-26.3-forge", "gradleJava": 25 },

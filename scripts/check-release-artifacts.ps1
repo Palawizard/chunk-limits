@@ -105,9 +105,9 @@ foreach ($band in (Get-VersionMatrix).bands) {
             }
             if ($metadata -match '\$\{') { throw "$($jar.Name): $metadataPath still has unexpanded placeholders." }
             if (-not $metadata.Contains($modVersion)) { throw "$($jar.Name): $metadataPath does not declare version $modVersion." }
-            # Fabric writes one version without the brackets of a Maven range.
-            $declared = if ($loaderName -eq 'fabric') { "`"minecraft`": `"$($band.declaredRange.Trim('[', ']'))`"" } else { $band.declaredRange }
-            if (-not $metadata.Contains($declared)) { throw "$($jar.Name): $metadataPath does not declare Minecraft $($band.declaredRange)." }
+            $range = Get-DeclaredRange $band $loaderName
+            $declared = if ($loaderName -eq 'fabric') { "`"minecraft`": `"$range`"" } else { "versionRange = `"$range`"" }
+            if (-not $metadata.Contains($declared)) { throw "$($jar.Name): $metadataPath does not declare Minecraft $range." }
             if ($manifest -notmatch "(?m)^Loader-Name: $loaderName\s*$") { throw "$($jar.Name): the manifest has no Loader-Name: $loaderName." }
             # Forge applies no mixin unless the manifest names the mixin config.
             if ($loaderName -eq 'forge' -and $manifest -notmatch "(?m)^MixinConfigs: $([regex]::Escape("$modId.mixins.json"))\s*$") {

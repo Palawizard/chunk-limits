@@ -7,7 +7,8 @@ param(
     [switch]$Fresh
 )
 
-# Runs the production-JAR smoke test for every band and loader in the version matrix.
+# Runs the production-JAR smoke test for every band and loader in the version matrix, on each
+# Minecraft patch the JAR declares.
 # Server installs are cached under build/prod-smoke. Passing combinations are recorded
 # in results.json with a key made of the hashes of the JAR, the test mod JAR, the band's
 # gradle.properties (loader version), the root gradle.properties, the version matrix, the
@@ -57,31 +58,34 @@ foreach ($band in (Get-VersionMatrix).bands) {
     foreach ($loaderName in (Get-LoaderNames $band)) {
         if ($OnlyLoaders -and ($loaderName -notin $OnlyLoaders)) { continue }
         $loader = $band.loaders.$loaderName
-        $key = "$($band.id)/$loaderName"
-
         $inputHash = Get-InputHash $loader
         $jarName = "$($loader.artifact)-$modVersion.jar"
         $testModName = "cqtest-$($band.compileTarget)-$loaderName.jar"
-        # A PASS is recorded for the copies the server loaded, not for the build folders, which a
-        # build can replace while the smoke test runs.
-        $testedMods = Join-Path $ProjectRoot "build/prod-smoke/$($band.id)-$loaderName/mods"
         $bandDir = Get-BandDirectory $loader
-        if ($SkipBuild -and -not $Fresh) {
-            $smokeKey = Get-SmokeKey (Join-Path $bandDir "build/libs/$jarName") (Join-Path $bandDir "build/testmod/$testModName") $inputHash
-            if ($smokeKey -and $prior[$key] -eq $smokeKey) {
-                Add-Result -Band $band.id -Loader $loaderName -Status 'PASS' -Detail 'same JAR and scripts passed in a previous run' -SmokeKey $smokeKey
-                continue
+        foreach ($minecraft in (Get-LoaderPatches $band $loader)) {
+            $onPatch = $minecraft -ne $band.compileTarget
+            $name = if ($onPatch) { "$loaderName on $minecraft" } else { $loaderName }
+            if ($SkipBuild -and -not $Fresh) {
+                $smokeKey = Get-SmokeKey (Join-Path $bandDir "build/libs/$jarName") (Join-Path $bandDir "build/testmod/$testModName") $inputHash
+                if ($smokeKey -and $prior["$($band.id)/$name"] -eq $smokeKey) {
+                    Add-Result -Band $band.id -Loader $name -Status 'PASS' -Detail 'same JAR and scripts passed in a previous run' -SmokeKey $smokeKey
+                    continue
+                }
             }
-        }
 
-        $smokeArgs = @{ BandId = $band.id; Loader = $loaderName }
-        if ($SkipBuild) { $smokeArgs.SkipBuild = $true }
-        if ($Fresh) { $smokeArgs.Fresh = $true }
-        try {
-            & $bandScript @smokeArgs
-            Add-Result -Band $band.id -Loader $loaderName -Status 'PASS' -Detail 'real dedicated server' -SmokeKey (Get-SmokeKey (Join-Path $testedMods $jarName) (Join-Path $testedMods $testModName) $inputHash)
-        } catch {
-            Add-Result -Band $band.id -Loader $loaderName -Status 'FAIL' -Detail "$($_.Exception.Message)$($_.InvocationInfo.PositionMessage)"
+            # A PASS is recorded for the copies the server loaded, not for the build folders, which a
+            # build can replace while the smoke test runs.
+            $folder = if ($onPatch) { "$($band.id)-$loaderName-$minecraft" } else { "$($band.id)-$loaderName" }
+            $testedMods = Join-Path $ProjectRoot "build/prod-smoke/$folder/mods"
+            $smokeArgs = @{ BandId = $band.id; Loader = $loaderName; Minecraft = $minecraft }
+            if ($SkipBuild) { $smokeArgs.SkipBuild = $true }
+            if ($Fresh) { $smokeArgs.Fresh = $true }
+            try {
+                & $bandScript @smokeArgs
+                Add-Result -Band $band.id -Loader $name -Status 'PASS' -Detail 'real dedicated server' -SmokeKey (Get-SmokeKey (Join-Path $testedMods $jarName) (Join-Path $testedMods $testModName) $inputHash)
+            } catch {
+                Add-Result -Band $band.id -Loader $name -Status 'FAIL' -Detail "$($_.Exception.Message)$($_.InvocationInfo.PositionMessage)"
+            }
         }
     }
 }

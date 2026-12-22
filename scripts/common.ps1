@@ -14,6 +14,26 @@ function Get-LoaderNames {
     @('forge', 'fabric', 'neoforge') | Where-Object { $Band.loaders.$_ }
 }
 
+function Get-LoaderPatches {
+    # The Minecraft patches a JAR declares, oldest first: those of "patches" in the matrix, each smoke
+    # tested with the loader version given there, then the one the band compiles against.
+    param([object]$Band, [object]$LoaderConfig)
+    if ($LoaderConfig.patches) { $LoaderConfig.patches.PSObject.Properties.Name }
+    $Band.compileTarget
+}
+
+function Get-DeclaredRange {
+    # The Minecraft range of the loader metadata, as a Maven range or as Fabric writes it.
+    param([object]$Band, [string]$Loader)
+    $patches = @(Get-LoaderPatches $Band $Band.loaders.$Loader)
+    if ($Loader -eq 'fabric') {
+        if ($patches.Count -eq 1) { return $patches[0] }
+        return ">=$($patches[0]) <=$($patches[-1])"
+    }
+    if ($patches.Count -eq 1) { return "[$($patches[0])]" }
+    return "[$($patches[0]),$($patches[-1])]"
+}
+
 function Assert-BandSelection {
     # A filter that matches nothing would check nothing and still report success.
     param([string[]]$OnlyBands, [string[]]$OnlyLoaders)
