@@ -23,6 +23,7 @@
       "declaredRange": "[1.20.2]",
       "java": 17,
       "loaders": {
+        "forge": { "path": "versions/1.20.2-forge", "artifact": "chunk-limits-1.20.2-forge", "gradleJava": 21 },
         "neoforge": { "path": "versions/1.20.2-neoforge", "artifact": "chunk-limits-1.20.2-neoforge", "gradleJava": 25 },
         "fabric": { "path": "versions/1.20.2-fabric", "artifact": "chunk-limits-1.20.2-fabric", "gradleJava": 25 }
       }
@@ -35,6 +36,7 @@
       "declaredRange": "[1.20.4]",
       "java": 17,
       "loaders": {
+        "forge": { "path": "versions/1.20.4-forge", "artifact": "chunk-limits-1.20.4-forge", "gradleJava": 21 },
         "neoforge": { "path": "versions/1.20.4-neoforge", "artifact": "chunk-limits-1.20.4-neoforge", "gradleJava": 25 },
         "fabric": { "path": "versions/1.20.4-fabric", "artifact": "chunk-limits-1.20.4-fabric", "gradleJava": 25 }
       }
@@ -47,6 +49,7 @@
       "declaredRange": "[1.20.6]",
       "java": 21,
       "loaders": {
+        "forge": { "path": "versions/1.20.6-forge", "artifact": "chunk-limits-1.20.6-forge", "gradleJava": 21 },
         "neoforge": { "path": "versions/1.20.6-neoforge", "artifact": "chunk-limits-1.20.6-neoforge", "gradleJava": 25 },
         "fabric": { "path": "versions/1.20.6-fabric", "artifact": "chunk-limits-1.20.6-fabric", "gradleJava": 25 }
       }
@@ -59,6 +62,7 @@
       "declaredRange": "[1.21.1]",
       "java": 21,
       "loaders": {
+        "forge": { "path": "versions/1.21.1-forge", "artifact": "chunk-limits-1.21.1-forge", "gradleJava": 21 },
         "neoforge": { "path": "versions/1.21.1-neoforge", "artifact": "chunk-limits-1.21.1-neoforge", "gradleJava": 25 },
         "fabric": { "path": "versions/1.21.1-fabric", "artifact": "chunk-limits-1.21.1-fabric", "gradleJava": 25 }
       }
@@ -71,6 +75,7 @@
       "declaredRange": "[1.21.3]",
       "java": 21,
       "loaders": {
+        "forge": { "path": "versions/1.21.3-forge", "artifact": "chunk-limits-1.21.3-forge", "gradleJava": 21 },
         "neoforge": { "path": "versions/1.21.3-neoforge", "artifact": "chunk-limits-1.21.3-neoforge", "gradleJava": 25 },
         "fabric": { "path": "versions/1.21.3-fabric", "artifact": "chunk-limits-1.21.3-fabric", "gradleJava": 25 }
       }
@@ -83,6 +88,7 @@
       "declaredRange": "[1.21.4]",
       "java": 21,
       "loaders": {
+        "forge": { "path": "versions/1.21.4-forge", "artifact": "chunk-limits-1.21.4-forge", "gradleJava": 21 },
         "neoforge": { "path": "versions/1.21.4-neoforge", "artifact": "chunk-limits-1.21.4-neoforge", "gradleJava": 25 },
         "fabric": { "path": "versions/1.21.4-fabric", "artifact": "chunk-limits-1.21.4-fabric", "gradleJava": 25 }
       }
@@ -95,6 +101,7 @@
       "declaredRange": "[1.21.5]",
       "java": 21,
       "loaders": {
+        "forge": { "path": "versions/1.21.5-forge", "artifact": "chunk-limits-1.21.5-forge", "gradleJava": 21 },
         "neoforge": { "path": "versions/1.21.5-neoforge", "artifact": "chunk-limits-1.21.5-neoforge", "gradleJava": 25 },
         "fabric": { "path": "versions/1.21.5-fabric", "artifact": "chunk-limits-1.21.5-fabric", "gradleJava": 25 }
       }
@@ -107,6 +114,7 @@
       "declaredRange": "[1.21.8]",
       "java": 21,
       "loaders": {
+        "forge": { "path": "versions/1.21.8-forge", "artifact": "chunk-limits-1.21.8-forge", "gradleJava": 21 },
         "neoforge": { "path": "versions/1.21.8-neoforge", "artifact": "chunk-limits-1.21.8-neoforge", "gradleJava": 25 },
         "fabric": { "path": "versions/1.21.8-fabric", "artifact": "chunk-limits-1.21.8-fabric", "gradleJava": 25 }
       }
@@ -119,6 +127,7 @@
       "declaredRange": "[1.21.10]",
       "java": 21,
       "loaders": {
+        "forge": { "path": "versions/1.21.10-forge", "artifact": "chunk-limits-1.21.10-forge", "gradleJava": 21 },
         "neoforge": { "path": "versions/1.21.10-neoforge", "artifact": "chunk-limits-1.21.10-neoforge", "gradleJava": 25 },
         "fabric": { "path": "versions/1.21.10-fabric", "artifact": "chunk-limits-1.21.10-fabric", "gradleJava": 25 }
       }
@@ -131,6 +140,7 @@
       "declaredRange": "[1.21.11]",
       "java": 21,
       "loaders": {
+        "forge": { "path": "versions/1.21.11-forge", "artifact": "chunk-limits-1.21.11-forge", "gradleJava": 25 },
         "neoforge": { "path": "versions/1.21.11-neoforge", "artifact": "chunk-limits-1.21.11-neoforge", "gradleJava": 25 },
         "fabric": { "path": "versions/1.21.11-fabric", "artifact": "chunk-limits-1.21.11-fabric", "gradleJava": 25 }
       }
