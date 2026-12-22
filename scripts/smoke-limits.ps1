@@ -208,11 +208,7 @@ function Invoke-SmokeStarterRules {
     $x0 = ([Math]::Floor([double]::Parse($coordinates.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture) / 16) + 2) * 16
     $z0 = [Math]::Floor([double]::Parse($coordinates.Groups[3].Value, [Globalization.CultureInfo]::InvariantCulture) / 16) * 16
 
-    # The random world may have hoppers of its own in the chunks whose counts are checked below, those of
-    # a trial chamber for one. A fill takes 32768 blocks at most.
-    for ($y = -64; $y -lt 104; $y += 21) {
-        Invoke-SmokeRcon -Command "fill $x0 $y $($z0 - 16) $($x0 + 31) $($y + 20) $($z0 + 31) minecraft:air replace minecraft:hopper" -Pattern 'Successfully filled|No blocks were filled' | Out-Null
-    }
+    foreach ($dx in 0, 16) { foreach ($dz in -16, 0, 16) { Clear-SmokeWildHoppers -X ($x0 + $dx) -Z ($z0 + $dz) } }
 
     $offset = Get-SmokeLogOffset
     Invoke-SmokeRcon -Command "fill $x0 230 $z0 $($x0 + 6) 230 $($z0 + 6) minecraft:hopper" -Pattern 'Successfully filled 49' | Out-Null
@@ -313,10 +309,7 @@ function Invoke-SmokeReloadedRules {
     Wait-SmokeLog -Offset $offset -Pattern "\[Chunk Limits\] #$starterId hoppers closed at 0/4 " | Out-Null
     Write-Host '  after the reload, cows counted before it opened an incident on one of them and followed a kill at once with no drift, the recount placed a new incident on its first hopper, and the starter incident closed'
 
-    # The world can have hoppers of its own there, in a trial chamber for example.
-    foreach ($y in -64, 64, 192) {
-        Invoke-SmokeRcon -Command "fill 4032 $y 4032 4047 $($y + 127) 4047 minecraft:air replace minecraft:hopper" -Pattern 'Successfully filled|No blocks were filled' | Out-Null
-    }
+    Clear-SmokeWildHoppers -X 4032 -Z 4032
     $offset = Get-SmokeLogOffset
     Invoke-SmokeRcon -Command 'fill 4040 200 4040 4044 200 4040 minecraft:hopper' -Pattern 'Successfully filled 5' | Out-Null
     $id = [int](Wait-SmokeLog -Offset $offset -Pattern '\[Chunk Limits\] #(\d+) hoppers 5/4 at minecraft:overworld \d+ 200 4040, chunk 252 252').Groups[1].Value

@@ -89,6 +89,15 @@ function Wait-SmokeLoaded {
     }
 }
 
+function Clear-SmokeWildHoppers {
+    # The random world can have hoppers of its own in a loaded chunk, those of a trial chamber (from 1.21)
+    # for one. A count started by a reload only finds them once the recount gets to the chunk.
+    param([int]$X, [int]$Z)
+    foreach ($y in -64, 64, 192) {
+        Invoke-SmokeRcon -Command "fill $X $y $Z $($X + 15) $($y + 127) $($Z + 15) minecraft:air replace minecraft:hopper" -Pattern 'Successfully filled|No blocks were filled' | Out-Null
+    }
+}
+
 function Wait-JoinBotLog {
     param([string]$Pattern, [int]$Seconds = 30, [string]$Name = 'SmokeBot')
     $deadline = (Get-Date).AddSeconds($Seconds)
@@ -292,6 +301,7 @@ function Invoke-SmokePausedServer {
     Invoke-SmokeRcon -Command 'forceload add 4480 4480' -Pattern '^Marked chunk' | Out-Null
     Invoke-SmokeRcon -Command 'tick sprint 1d' -Pattern 'sprint' | Out-Null
     Wait-SmokeLoaded @('4480 200 4480')
+    Clear-SmokeWildHoppers -X 4480 -Z 4480
     $offset = Get-SmokeLogOffset
     Invoke-SmokeRcon -Command 'tick sprint stop' | Out-Null
     Wait-SmokeLog -Offset $offset -Pattern 'Server empty for 1 seconds, pausing' | Out-Null

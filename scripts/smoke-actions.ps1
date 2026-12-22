@@ -108,6 +108,7 @@ function Invoke-SmokeDenials {
     Invoke-SmokeRcon -Command "kill @e[type=!minecraft:player,x=$x0,y=190,z=$z0,dx=16,dy=40,dz=16]" | Out-Null
     Clear-SmokeWildEntities -X $x0 -Z $z0 -Around -Types 'minecraft:cow', 'minecraft:frog', 'minecraft:witch', 'minecraft:iron_golem', 'minecraft:cod', 'minecraft:drowned',
         'minecraft:zombified_piglin', 'minecraft:pillager'
+    Clear-SmokeWildHoppers -X $x0 -Z $z0
     Set-SmokeConfig $denyRules | Out-Null
 
     $offset = Get-SmokeLogOffset
