@@ -101,7 +101,7 @@ jobs:
       # (after a merge) builds and checks formatting; the tests run on pull requests and release tags.
       - name: Build, check formatting and run tests
         env:
-          RUN_TESTS: ${{ github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v') }}
+          RUN_TESTS: ${{ github.event_name != 'push' || startsWith(github.ref, 'refs/tags/v') }}
         run: |
           gradle_java=$(jq -r '.core.gradleJava' versions/version-matrix.json)
           JAVA_HOME="$(printenv "JAVA_HOME_${gradle_java}_X64")" || { echo "No JDK ${gradle_java} set up."; exit 1; }
@@ -126,11 +126,22 @@ jobs:
         with:
           persist-credentials: false
 
+      # A release tag and a run by hand smoke test every band and loader, one job each. A pull request
+      # smoke tests the tier A bands and builds the others, one job per band, so it stays short and the
+      # jobs fit the runners GitHub gives at once. A push to dev or main (after a merge) builds only.
       - name: Read versions/version-matrix.json
         id: matrix
+        env:
+          ALL: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') }}
+          SMOKE: ${{ github.event_name != 'push' || startsWith(github.ref, 'refs/tags/v') }}
         run: |
-          matrix=$(jq -c '{include: [.bands[] as $b | $b.loaders | to_entries[]
-            | {band: $b.id, loader: .key, path: .value.path, artifact: .value.artifact, gradleJava: .value.gradleJava}]}' versions/version-matrix.json)
+          matrix=$(jq -c --argjson all "$ALL" --argjson smoke "$SMOKE" '{include: [.bands[] as $b
+            | [$b.loaders | to_entries[] | {name: .key} + .value] as $loaders
+            | {band: $b.id, cache: "chunk-limits-\($b.compileTarget)", files: "\($b.compileTarget)-*"} as $group
+            | if $b.tier == "A" then $loaders[]
+                | {band: $b.id, name, artifact, cache: .artifact, files: (.path | ltrimstr("versions/")), smoke: $smoke, loaders: [.]}
+              elif $all then $loaders[] | $group + {name, artifact, smoke: $smoke, loaders: [.]}
+              else $group + {name: "build only", artifact: $group.cache, smoke: false, loaders: $loaders} end]}' versions/version-matrix.json)
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
       # One CurseForge file per band and loader. CurseForge gets the band's declaredRange, the patches
@@ -148,7 +159,7 @@ jobs:
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
 
   build-band:
-    name: ${{ matrix.band }} ${{ matrix.loader }}
+    name: ${{ matrix.band }} ${{ matrix.name }}
     needs: bands
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -177,34 +188,48 @@ jobs:
           cache-provider: external
 
       # The basic cache of setup-gradle has one key for every job, so only the first job to save
-      # it would find its own files there. Each band keeps its own.
-      - name: Cache the Gradle files of the band
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # it would find its own files there. Each band keeps its own, saved from dev alone: a pull request
+      # and a tag read those of dev, and one set of them fits the 10 GB GitHub keeps.
+      - name: Restore the Gradle files of the band
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ matrix.artifact }}-${{ hashFiles(format('{0}/*.gradle', matrix.path), format('{0}/gradle.properties', matrix.path), format('{0}/gradle/wrapper/gradle-wrapper.properties', matrix.path), 'versions/shared/band.gradle', format('versions/shared-{0}/*.gradle', matrix.loader)) }}
+          key: gradle-${{ runner.os }}-${{ matrix.cache }}-${{ hashFiles(format('versions/{0}/*.gradle', matrix.files), format('versions/{0}/gradle.properties', matrix.files), format('versions/{0}/gradle/wrapper/gradle-wrapper.properties', matrix.files), 'versions/shared/*.gradle', 'versions/shared-*/*.gradle') }}
           # After a change to a build file, the band starts from its last cache instead of nothing.
-          restore-keys: gradle-${{ runner.os }}-${{ matrix.artifact }}-
+          restore-keys: gradle-${{ runner.os }}-${{ matrix.cache }}-
 
       - name: Build
-        working-directory: ${{ matrix.path }}
         env:
-          GRADLE_JAVA: ${{ matrix.gradleJava }}
+          LOADERS: ${{ toJSON(matrix.loaders) }}
         run: |
-          JAVA_HOME="$(printenv "JAVA_HOME_${GRADLE_JAVA}_X64")" || { echo "No JDK ${GRADLE_JAVA} set up."; exit 1; }
-          export JAVA_HOME
-          ./gradlew clean build --no-daemon -Dorg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64,JAVA_HOME_21_X64,JAVA_HOME_25_X64
+          mkdir -p release
+          while read -r path java artifact; do
+            echo "::group::$artifact"
+            JAVA_HOME="$(printenv "JAVA_HOME_${java}_X64")" || { echo "No JDK ${java} set up."; exit 1; }
+            export JAVA_HOME
+            (cd "$path" && ./gradlew clean build --no-daemon -Dorg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64,JAVA_HOME_21_X64,JAVA_HOME_25_X64 < /dev/null)
+            cp "$path/build/libs/$artifact"-*.jar release/
+            echo "::endgroup::"
+          done < <(jq -r '.[] | "\(.path) \(.gradleJava) \(.artifact)"' <<< "$LOADERS")
 
-      # After a merge, the push to dev or main only builds; the smoke test runs on pull requests
-      # and release tags.
+      - name: Save the Gradle files of the band
+        if: github.ref == 'refs/heads/dev' && github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
       - name: Smoke test the release JAR on a real dedicated server
-        if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
+        if: matrix.smoke
         shell: pwsh
         env:
           BAND: ${{ matrix.band }}
-          LOADER: ${{ matrix.loader }}
+          LOADER: ${{ matrix.name }}
         run: ./scripts/prod-smoke.ps1 -BandId $env:BAND -Loader $env:LOADER -SkipBuild
 
       - name: Upload server logs
@@ -222,7 +247,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.artifact }}
-          path: ${{ matrix.path }}/build/libs/${{ matrix.artifact }}-*.jar
+          path: release/*.jar
           if-no-files-found: error
 
   verify-artifacts:
