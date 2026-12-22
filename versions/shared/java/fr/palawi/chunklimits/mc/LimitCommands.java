@@ -24,6 +24,7 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
@@ -35,6 +36,9 @@ import net.minecraft.world.level.block.state.BlockState;
  * loader's check, any other source through the node's op level.
  */
 public final class LimitCommands {
+    /** The name the game gives the source of the RCON commands. */
+    private static final String RCON = "Rcon";
+
     private LimitCommands() {}
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
@@ -327,9 +331,19 @@ public final class LimitCommands {
     }
 
     private static void send(CommandContext<CommandSourceStack> context, List<AlertLine> lines) {
+        CommandSourceStack source = context.getSource();
+        if (source.getEntity() == null && RCON.equals(source.getTextName())) {
+            // The game sticks the messages of an RCON answer together; Forge and NeoForge separate them.
+            MutableComponent answer = Component.empty();
+            for (AlertLine line : lines) {
+                answer.append(answer.getSiblings().isEmpty() ? "" : "\n").append(Game.component(line));
+            }
+            source.sendSuccess(() -> answer, false);
+            return;
+        }
         for (AlertLine line : lines) {
             Component component = Game.component(line);
-            context.getSource().sendSuccess(() -> component, false);
+            source.sendSuccess(() -> component, false);
         }
     }
 }
