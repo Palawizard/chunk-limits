@@ -375,15 +375,16 @@ function Invoke-SmokeDenialSources {
     for ($try = 1; $try -le 5; $try++) {
         $answer = Invoke-SmokeRcon -Command 'cqtest trader' -Pattern '^trader '
         if ($answer -notmatch ' llamas 0 led 0 leads 0$') { break }
+        Write-Host "  try $try gave a trader without llamas: $answer"
         Invoke-SmokeRcon -Command 'kill @e[type=minecraft:wandering_trader]' -Pattern 'Killed' | Out-Null
         Start-Sleep -Seconds 2
     }
     Set-SmokeGameRule doMobSpawning false
+    if ((Get-ServerLogText $serverDir).Substring($offset) -match 'Refused \d+ (traders|llamas)') { throw "The wandering trader or its llamas were refused: $($matches[0])" }
     if ($answer -notmatch '^trader at -?\d+ -?\d+ -?\d+ llamas (\d+) led (\d+) leads (\d+)') { throw "The wandering trader is not in the level: $answer" }
     $llamas = [int]$matches[1]
-    if ($llamas -eq 0) { throw "The wandering trader came without llamas $($try - 1) times." }
+    if ($llamas -eq 0) { throw "The wandering trader came without llamas: $answer" }
     if ([int]$matches[2] -ne $llamas -or [int]$matches[3] -ne 0) { throw "The llamas of the wandering trader lost their leads: $answer" }
-    if ((Get-ServerLogText $serverDir).Substring($offset) -match 'Refused \d+ (traders|llamas)') { throw "The wandering trader or its llamas were refused: $($matches[0])" }
     Invoke-SmokeRcon -Command 'kill @e[type=minecraft:trader_llama]' | Out-Null
     Invoke-SmokeRcon -Command 'kill @e[type=minecraft:wandering_trader]' -Pattern 'Killed' | Out-Null
     Write-Host "  a wandering trader and its $llamas llamas, each leashed to it, were let through over limits of 0"

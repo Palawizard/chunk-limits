@@ -10,7 +10,7 @@ All notable changes to Chunk Limits are listed here. The format follows [Keep a 
 
 ### Fixed
 
-- In single player and on a LAN world, duplicating an allay, shearing a mooshroom or a tadpole growing up no longer disturbs, now and then, the refusals of new mobs.
+- In single player and on a LAN world, duplicating an allay, shearing a mooshroom, building a wither or a tadpole growing up no longer disturbs, now and then, the refusals of new mobs.
 
 ## [0.2.0] - 2026-12-22
 

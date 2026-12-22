@@ -19,9 +19,11 @@ def reached = { String mc -> compare(mc, project.minecraft_version) <= 0 }
 /** The folders of this band under a root (versions or testmod), from the first to the last to win. */
 def layers = { File root ->
     // A folder with a typo in its name would be left out of every band without a word.
-    def unknown = root.listFiles().findAll { it.directory && it.name ==~ /(shared|since).*/ }*.name
-            .findAll { !(it ==~ /shared(-(forge|neoforge|fabric))?|since-[0-9]+(\.[0-9]+)+(-(forge|neoforge|fabric))?/) }
-    if (unknown) throw new GradleException("${root}: no layer is named ${unknown.join(', ')}.")
+    def loader = '-(forge|neoforge|fabric)'
+    def version = '[0-9]+(\\.[0-9]+)+'
+    def unknown = root.listFiles().findAll { it.directory && !it.name.startsWith('.') }*.name
+            .findAll { !(it ==~ /shared($loader)?|since-$version($loader)?|$version$loader|join-bot|build|bin/) }
+    if (unknown) throw new GradleException("${root}: ${unknown.join(', ')} is neither a layer nor a band.")
     def since = root.listFiles().findAll { it.directory && it.name ==~ /since-.+/ }
             .collect { [dir: it, mc: it.name.tokenize('-')[1], loader: it.name.tokenize('-')[2]] }
             .findAll { reached(it.mc) }
