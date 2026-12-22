@@ -200,6 +200,12 @@ function Invoke-SmokeStarterRules {
     $x0 = ([Math]::Floor([double]::Parse($coordinates.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture) / 16) + 2) * 16
     $z0 = [Math]::Floor([double]::Parse($coordinates.Groups[3].Value, [Globalization.CultureInfo]::InvariantCulture) / 16) * 16
 
+    # The random world may have hoppers of its own in the chunks whose counts are checked below, those of
+    # a trial chamber for one. A fill takes 32768 blocks at most.
+    for ($y = -64; $y -lt 104; $y += 21) {
+        Invoke-SmokeRcon -Command "fill $x0 $y $($z0 - 16) $($x0 + 31) $($y + 20) $($z0 + 31) minecraft:air replace minecraft:hopper" -Pattern 'Successfully filled|No blocks were filled' | Out-Null
+    }
+
     $offset = Get-SmokeLogOffset
     Invoke-SmokeRcon -Command "fill $x0 230 $z0 $($x0 + 6) 230 $($z0 + 6) minecraft:hopper" -Pattern 'Successfully filled 49' | Out-Null
     $opened = Wait-SmokeLog -Offset $offset -Pattern '\[Chunk Limits\] #(\d+) hoppers 49/48 at minecraft:overworld (-?\d+) 230 (-?\d+),'
