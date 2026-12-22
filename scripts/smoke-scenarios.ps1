@@ -324,6 +324,7 @@ function Invoke-SmokeScenarios {
     Invoke-Server -JavaExe $JavaExe -LaunchArgs $traceArgs -Boot 'boot 1: command, join, hooks and limits' -WhileRunning {
         $expected = [regex]::Escape("$($modProps['mod_name']) $($modProps['mod_version'])")
         Invoke-SmokeRcon -Command $modProps['mod_id'] -Pattern "^$expected$" | Out-Null
+        New-SmokeCowFunction
         Invoke-SmokeJoin -JavaExe $JavaExe
         Invoke-SmokeWorldHooks
         Invoke-SmokeLimits -JavaExe $JavaExe

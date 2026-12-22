@@ -105,6 +105,13 @@ function Wait-SmokeBotLine {
     }
 }
 
+function New-SmokeCowFunction {
+    # For Invoke-SmokeDenials, but before any client joins: Forge for 1.20.6 can drop a player when the
+    # game's reload sends the recipes to two of them at once (Ingredient.getItems is not thread safe).
+    New-SmokeDatapack -Name 'chunklimits_functions' -File "$($versionSettings.FunctionFolder)/cow.mcfunction" `
+        -Text 'summon minecraft:cow 4194.5 200 4003.5 {NoAI:1b,Tags:["cq_function"]}'
+}
+
 function Invoke-SmokeDenials {
     # Chunk 262 250, loaded by the two clients standing in it.
     $x0 = 4192
@@ -210,9 +217,7 @@ function Invoke-SmokeDenials {
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'cows' -Count 3
     Write-Host '  cows summoned by command went over the limit, and cow eggs from a player and a dispenser were refused and given back'
 
-    # A scheduled function runs its commands without a player or the console.
-    New-SmokeDatapack -Name 'chunklimits_functions' -File "$($versionSettings.FunctionFolder)/cow.mcfunction" `
-        -Text 'summon minecraft:cow 4194.5 200 4003.5 {NoAI:1b,Tags:["cq_function"]}'
+    # A scheduled function (New-SmokeCowFunction) runs its commands without a player or the console.
     $deadline = (Get-Date).AddSeconds(15)
     while (($answer = Invoke-SmokeRcon -Command 'schedule function chunklimits_smoke:cow 1t') -notmatch '^Scheduled function') {
         if ((Get-Date) -gt $deadline) { throw "The smoke function was not scheduled in 15 s: $answer" }
