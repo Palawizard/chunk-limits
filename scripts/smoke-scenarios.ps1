@@ -226,6 +226,8 @@ function Invoke-SmokeWorldHooks {
     Wait-SmokeLoaded $areaBlocks
     Wait-SmokeHook 'chunk-load'
     Wait-SmokeWorldGeneration
+    # A mountain may reach that height.
+    Invoke-SmokeRcon -Command 'fill 4000 200 4000 4047 208 4031 minecraft:air' -Pattern 'Successfully filled|No blocks were filled' | Out-Null
     Invoke-SmokeRcon -Command 'setblock 4008 200 4008 minecraft:stone' -Pattern 'Changed the block' | Out-Null
     Wait-SmokeHook 'block-change'
 

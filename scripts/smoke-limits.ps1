@@ -328,7 +328,7 @@ function Invoke-SmokeReloadedRules {
             Start-Sleep -Seconds 3
             if ((Get-ServerLogText $serverDir).Substring($offset) -match $closedLine) { throw 'The incident closed while the game was frozen.' }
         } finally {
-            Invoke-SmokeRcon -Command 'tick unfreeze' -Pattern '^The game is running normally' | Out-Null
+            Invoke-SmokeRcon -Command 'tick unfreeze' -Pattern '^The game (is running|runs) normally' | Out-Null
         }
         Write-Host '  an incident whose hoppers were broken did not close while the game was frozen'
     } else { & $breakHoppers }

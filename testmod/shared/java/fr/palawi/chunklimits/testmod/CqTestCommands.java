@@ -270,7 +270,7 @@ public final class CqTestCommands {
         BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false);
         InteractionResult result =
                 player.getMainHandItem().useOn(new UseOnContext(player, InteractionHand.MAIN_HAND, hit));
-        return answer(context, "fakeplace " + result);
+        return answer(context, "fakeplace " + (result.consumesAction() ? "done" : result));
     }
 
     private static <T> LiteralArgumentBuilder<CommandSourceStack> idOf(String kind, Registry<T> registry) {
