@@ -18,7 +18,11 @@ def reached = { String mc -> compare(mc, project.minecraft_version) <= 0 }
 
 /** The folders of this band under a root (versions or testmod), from the first to the last to win. */
 def layers = { File root ->
-    def since = root.listFiles().findAll { it.directory && it.name ==~ /since-[0-9.]+(-[a-z]+)?/ }
+    // A folder with a typo in its name would be left out of every band without a word.
+    def unknown = root.listFiles().findAll { it.directory && it.name ==~ /(shared|since).*/ }*.name
+            .findAll { !(it ==~ /shared(-(forge|neoforge|fabric))?|since-[0-9]+(\.[0-9]+)+(-(forge|neoforge|fabric))?/) }
+    if (unknown) throw new GradleException("${root}: no layer is named ${unknown.join(', ')}.")
+    def since = root.listFiles().findAll { it.directory && it.name ==~ /since-.+/ }
             .collect { [dir: it, mc: it.name.tokenize('-')[1], loader: it.name.tokenize('-')[2]] }
             .findAll { reached(it.mc) }
             .sort { a, b -> compare(a.mc, b.mc) }
