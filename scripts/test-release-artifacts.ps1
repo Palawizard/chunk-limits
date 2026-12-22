@@ -75,18 +75,6 @@ function Set-JarText {
     try { $writer.Write(($text -replace $Pattern, $New)) } finally { $writer.Dispose() }
 }
 
-function Remove-ManifestLine {
-    param([System.IO.Compression.ZipArchive]$Zip, [string]$Pattern)
-    $entry = $Zip.GetEntry('META-INF/MANIFEST.MF')
-    $reader = New-Object System.IO.StreamReader($entry.Open())
-    try { $text = $reader.ReadToEnd() } finally { $reader.Dispose() }
-    $kept = @($text -split "`r?`n" | Where-Object { $_ -notmatch $Pattern })
-    if ($kept.Count -eq @($text -split "`r?`n").Count) { throw "The manifest has no line matching $Pattern; the test no longer matches the check." }
-    $entry.Delete()
-    $writer = New-Object System.IO.StreamWriter($Zip.CreateEntry('META-INF/MANIFEST.MF').Open())
-    try { $writer.Write(($kept -join "`r`n")) } finally { $writer.Dispose() }
-}
-
 $sourceJars = @(Get-ChildItem -LiteralPath $ArtifactsRoot -Recurse -Filter '*.jar' -File |
         Where-Object { $_.Name -like "*-$($modProps['mod_version']).jar" })
 if ($sourceJars.Count -eq 0) { throw "No release JAR under $ArtifactsRoot. Build the bands first." }
@@ -124,7 +112,7 @@ try {
         @{ Name = 'a Fabric JAR that accepts other Minecraft versions'; Expect = 'does not declare Minecraft'; Only = 'fabric'
             Change = { param($zip) if ($zip.GetEntry('fabric.mod.json')) { Set-JarText $zip 'fabric.mod.json' '"minecraft": "' '"minecraft": ">=' } } }
         @{ Name = 'a Forge JAR whose manifest does not name the mixin config'; Expect = 'manifest has no MixinConfigs'; Only = 'forge'
-            Change = { param($zip) if (Test-ForgeJar $zip) { Remove-ManifestLine $zip '^MixinConfigs:' } } }
+            Change = { param($zip) if (Test-ForgeJar $zip) { Set-JarText $zip 'META-INF/MANIFEST.MF' '(?m)^MixinConfigs:.*\r?\n' '' } } }
     )
     $index = 0
     foreach ($case in $cases) {

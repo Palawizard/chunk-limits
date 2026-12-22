@@ -191,10 +191,10 @@ function Read-RconReply {
     }
 }
 
-function Invoke-Rcon {
-    # Sends one command and returns the server's answer. The listener opens a little after the
-    # "Done" line, so the connection and the login are retried; the command is sent only once.
-    param([int]$Port, [string]$Password, [string]$Command, [int]$Retries = 0)
+function Open-RconConnection {
+    # Connects and logs in; the caller disposes the returned Client. The listener opens a little
+    # after the "Done" line, so both are retried.
+    param([int]$Port, [string]$Password, [int]$Retries = 0)
     $attempt = 0
     while ($true) {
         $client = New-Object System.Net.Sockets.TcpClient
@@ -216,16 +216,27 @@ function Invoke-Rcon {
             Start-Sleep -Seconds 1
         }
     }
+    if ($loginId -ne 1) {
+        $client.Dispose()
+        throw "RCON on port ${Port}: wrong password."
+    }
+    return [pscustomobject]@{ Client = $client; Stream = $stream }
+}
+
+function Invoke-Rcon {
+    # Sends one command on its own connection and returns the server's answer. Only the connection is
+    # retried; the command is sent once.
+    param([int]$Port, [string]$Password, [string]$Command, [int]$Retries = 0)
+    $rcon = Open-RconConnection -Port $Port -Password $Password -Retries $Retries
     try {
-        if ($loginId -ne 1) { throw 'wrong password.' }
-        Send-RconRequest -Stream $stream -RequestId 2 -Type 2 -Body $Command
-        $answer = (Read-RconReply -Stream $stream).Body.Trim()
+        Send-RconRequest -Stream $rcon.Stream -RequestId 2 -Type 2 -Body $Command
+        $answer = (Read-RconReply -Stream $rcon.Stream).Body.Trim()
         Write-Host "  rcon> $Command -> $answer"
         return $answer
     } catch {
         throw "RCON '$Command' on port ${Port} failed: $($_.Exception.Message)"
     } finally {
-        $client.Dispose()
+        $rcon.Client.Dispose()
     }
 }
 
