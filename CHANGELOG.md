@@ -4,6 +4,10 @@ All notable changes to Chunk Limits are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-22
+
+Adds Fabric for Minecraft 1.20.1 and 1.21.1.
+
 ### Added
 
 - Fabric for Minecraft 1.20.1 and 1.21.1, with the same rules, commands, alerts, markers and actions as the other loaders. Fabric API is not needed. Permission nodes work with the mods that bring fabric-permissions-api, such as LuckPerms; without one, op levels decide.
@@ -54,6 +58,7 @@ First release, for Minecraft 1.21.1 on NeoForge.
 - Machines from other mods that only drop their inventory when a player breaks them lose it when the mod breaks them.
 - Clients from Minecraft 1.21.6 ask for confirmation before running the commands behind the `[Teleport]` and `[Show]` buttons.
 
-[Unreleased]: https://github.com/Palawizard/chunk-limits/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/Palawizard/chunk-limits/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Palawizard/chunk-limits/releases/tag/v0.2.0
 [0.1.1]: https://github.com/Palawizard/chunk-limits/releases/tag/v0.1.1
 [0.1.0]: https://github.com/Palawizard/chunk-limits/releases/tag/v0.1.0
