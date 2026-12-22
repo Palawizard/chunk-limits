@@ -237,10 +237,11 @@ function Invoke-Server {
                 $jcmd = Join-Path (Split-Path -Parent $JavaExe) 'jcmd'
                 try { $threadDump = (Invoke-NativeCapture -FilePath $jcmd -Arguments @("$($process.Id)", 'Thread.print', '-l')).Output }
                 catch { $threadDump = "no thread dump: $($_.Exception.Message)" }
-                # Forge for 1.21.9 sometimes leaves the watcher of forge-common.toml running, without any mod
-                # too, and its last version (59.0.5) still does: the server saved the world but never exits.
-                $forgeHang = $Loader -eq 'forge' -and $Minecraft -eq '1.21.9' -and (Test-ForgeWatcherHang $threadDump)
-                if ($forgeHang) { Write-Host '  only the config watcher of Forge 59 keeps the server running, a known bug of Forge' }
+                # The last Forge for 1.21 (51.0.33) and for 1.21.9 (59.0.5) sometimes leave their config watcher
+                # running, without any mod too: the server saved the world but never exits. Forge fixed it for
+                # 1.21.1 in 52.0.30 (its issue 10215).
+                $forgeHang = $Loader -eq 'forge' -and $Minecraft -in '1.21', '1.21.9' -and (Test-ForgeWatcherHang $threadDump)
+                if ($forgeHang) { Write-Host '  only the config watcher of Forge keeps the server running, a bug of this Forge version' }
                 else { Write-Host $threadDump }
             }
             Write-Host '  server still running, killing it'
