@@ -1,6 +1,7 @@
 package fr.palawi.chunklimits.neoforge;
 
 import fr.palawi.chunklimits.core.ModInfo;
+import fr.palawi.chunklimits.mc.BandInfo;
 import fr.palawi.chunklimits.mc.ChunkLimitsMod;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
@@ -18,6 +19,6 @@ public final class ChunkLimitsNeoForge {
         NeoForgePermissions permissions = new NeoForgePermissions();
         NeoForge.EVENT_BUS.addListener(PermissionGatherEvent.Nodes.class, permissions::gather);
         ChunkLimitsMod.init(container.getModInfo().getVersion().toString(), FMLPaths.CONFIGDIR.get(), permissions);
-        LOGGER.info(ModInfo.loadedLine("neoforge", "1.21-1.21.4"));
+        LOGGER.info(ModInfo.loadedLine(BandInfo.LOADER, BandInfo.ID));
     }
 }

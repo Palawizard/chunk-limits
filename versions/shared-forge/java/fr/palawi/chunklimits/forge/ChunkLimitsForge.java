@@ -1,6 +1,7 @@
 package fr.palawi.chunklimits.forge;
 
 import fr.palawi.chunklimits.core.ModInfo;
+import fr.palawi.chunklimits.mc.BandInfo;
 import fr.palawi.chunklimits.mc.ChunkLimitsMod;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.ModList;
@@ -21,6 +22,6 @@ public final class ChunkLimitsForge {
         ForgePermissions permissions = new ForgePermissions();
         MinecraftForge.EVENT_BUS.addListener(permissions::gather);
         ChunkLimitsMod.init(version, FMLPaths.CONFIGDIR.get(), permissions);
-        LOGGER.info(ModInfo.loadedLine("forge", "1.20-1.20.1"));
+        LOGGER.info(ModInfo.loadedLine(BandInfo.LOADER, BandInfo.ID));
     }
 }

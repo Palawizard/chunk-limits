@@ -120,26 +120,6 @@ function Start-PerfServer {
     return [pscustomobject]@{ Process = $process; DoneSeconds = $seconds }
 }
 
-function Open-Rcon {
-    $attempt = 0
-    while ($true) {
-        $client = New-Object System.Net.Sockets.TcpClient
-        try {
-            $client.Connect('127.0.0.1', $RconPort)
-            $stream = $client.GetStream()
-            $stream.ReadTimeout = 30000
-            Send-RconRequest -Stream $stream -RequestId 1 -Type 3 -Body $password
-            if ((Read-RconReply -Stream $stream).Id -ne 1) { throw 'wrong password' }
-            return [pscustomobject]@{ Client = $client; Stream = $stream }
-        } catch {
-            $client.Dispose()
-            $attempt++
-            if ($attempt -gt 30) { throw "RCON on port ${RconPort}: no login: $($_.Exception.Message)" }
-            Start-Sleep -Seconds 1
-        }
-    }
-}
-
 function Send-Command {
     param($Rcon, [string]$Command)
     Send-RconRequest -Stream $Rcon.Stream -RequestId 2 -Type 2 -Body $Command
@@ -151,7 +131,7 @@ function Stop-PerfServer {
     param($Server, $Rcon)
     $stopped = $false
     try {
-        if ($null -eq $Rcon) { $Rcon = Open-Rcon }
+        if ($null -eq $Rcon) { $Rcon = Open-RconConnection -Port $RconPort -Password $password -Retries 30 }
         Send-RconRequest -Stream $Rcon.Stream -RequestId 2 -Type 2 -Body 'stop'
         $stopped = $Server.Process.WaitForExit(120000)
     } finally {
@@ -187,7 +167,7 @@ function New-ReferenceWorld {
     $rcon = $null
     $failure = $null
     try {
-        $rcon = Open-Rcon
+        $rcon = Open-RconConnection -Port $RconPort -Password $password -Retries 30
         foreach ($rule in 'doMobSpawning false', 'doDaylightCycle false', 'doWeatherCycle false', 'maxEntityCramming 0', 'spawnChunkRadius 20') {
             $answer = Send-Command $rcon "gamerule $rule"
             if ($answer -notmatch 'is now set to') { throw "gamerule ${rule}: $answer" }
@@ -269,7 +249,7 @@ function Measure-TickTime {
     $failure = $null
     $runMeans = New-Object System.Collections.Generic.List[double]
     try {
-        $rcon = Open-Rcon
+        $rcon = Open-RconConnection -Port $RconPort -Password $password -Retries 30
         Write-Host "Tick time $label`: $WarmupSeconds s of warm-up"
         if ($WithMod) { Assert-ModScene (Send-Command $rcon "$modId status") }
         Start-Sleep -Seconds $WarmupSeconds
@@ -308,7 +288,7 @@ function Measure-LoadTime {
             try {
                 # Checked after Done, so the measured time does not include it.
                 if ($withMod) {
-                    $rcon = Open-Rcon
+                    $rcon = Open-RconConnection -Port $RconPort -Password $password -Retries 30
                     $status = Send-Command $rcon "$modId status"
                     if (-not (Test-StarterRules $status)) { throw "The mod should run on its starter rules: $status" }
                 }

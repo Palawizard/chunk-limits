@@ -33,7 +33,8 @@ function Add-Result {
     ConvertTo-Json -InputObject $results.ToArray() | Set-Content -LiteralPath $resultsPath -Encoding utf8
 }
 
-$smokeInputs = @('prod-smoke.ps1', 'smoke-scenarios.ps1', 'smoke-limits.ps1', 'smoke-actions.ps1', 'smoke-removals.ps1', 'smoke-markers.ps1', 'smoke-helpers.ps1', 'smoke-log4j2.xml', 'common.ps1' | ForEach-Object { Join-Path $PSScriptRoot $_ }) +
+$smokeInputs = @('prod-smoke.ps1', 'common.ps1' | ForEach-Object { Join-Path $PSScriptRoot $_ }) +
+    @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter 'smoke-*' -File | Sort-Object Name | ForEach-Object { $_.FullName }) +
     @(Get-ChildItem -LiteralPath (Join-Path $ProjectRoot 'testmod/join-bot') -Filter '*.java' -File | Sort-Object Name | ForEach-Object { $_.FullName }) +
     @('gradle.properties', 'versions/version-matrix.json' | ForEach-Object { Join-Path $ProjectRoot $_ })
 
