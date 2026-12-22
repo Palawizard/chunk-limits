@@ -19,7 +19,7 @@ public final class Game {
         return player.hasPermissions(opLevel);
     }
 
-    /** Moves a player to another place, in any level; false when another mod cancelled it. */
+    /** Moves a player to another place, in any level; false when another mod cancelled a change of level. */
     static boolean teleport(
             ServerPlayer player, ServerLevel level, double x, double y, double z, float yaw, float pitch) {
         player.teleportTo(level, x, y, z, yaw, pitch);

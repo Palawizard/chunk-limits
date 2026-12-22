@@ -76,7 +76,7 @@ import net.minecraft.world.phys.Vec3;
  *
  * <p>An item named {@value #THROWING_ITEM} throws as it is dropped, as the loot of a broken modded
  * block or mob can. An entity with the tag {@value #STAYING_TAG} cannot change dimension, as when a
- * protection mod forbids it.
+ * protection mod forbids it, nor be teleported inside one where the loader asks about that too.
  *
  * <p>Shared by the test mods of every band; each one registers the commands, passes the entities that
  * join a level and asks whether an entity stays in its dimension, with its loader's events.

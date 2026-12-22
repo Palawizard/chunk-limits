@@ -138,7 +138,7 @@ public final class CommandLines {
                 + AlertMessages.where(incident));
     }
 
-    /** {@code tp} to another dimension that another mod cancelled. */
+    /** {@code tp} that another mod cancelled. */
     public static AlertLine notTeleported(Incident incident) {
         return plain("The server refused the teleport to incident #" + incident.id() + " in " + incident.dimension());
     }
