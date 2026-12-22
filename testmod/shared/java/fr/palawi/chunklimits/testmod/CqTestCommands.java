@@ -203,8 +203,7 @@ public final class CqTestCommands {
     private static int blockTick(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         ServerLevel level = context.getSource().getLevel();
         BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
-        CqRaid.later(
-                level.getServer(), () -> level.getBlockState(pos).tick(level, pos, level.getRandom()));
+        CqRaid.later(level.getServer(), () -> level.getBlockState(pos).tick(level, pos, level.getRandom()));
         return answer(context, "block tick asked");
     }
 
