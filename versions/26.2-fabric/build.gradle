@@ -1,0 +1,7 @@
+plugins {
+    id 'java-library'
+    id 'net.fabricmc.fabric-loom' version '1.20.2'
+}
+
+apply from: '../shared/band.gradle'
+apply from: '../shared-fabric/fabric.gradle'
