@@ -43,7 +43,7 @@ Side: required on the server only. Vanilla clients join.
 | 1.21.2 to 1.21.3 | 1.21.3 | 1.21.2, 1.21.3 | 21 | Fabric loader 0.16.8 or later | 0.3.0 |
 | 1.21 to 1.21.1 | 1.21.1 | 1.21, 1.21.1 | 21 | Forge 51.x, 52.x | 0.3.0 |
 | 1.21 to 1.21.1 | 1.21.1 | 1.21, 1.21.1 | 21 | NeoForge 21.0.x, 21.1.x | 0.1.0 |
-| 1.21 to 1.21.1 | 1.21.1 | 1.21, 1.21.1 | 21 | Fabric loader 0.15.11 or later | 0.2.0 |
+| 1.21 to 1.21.1 | 1.21.1 | 1.21, 1.21.1 | 21 | Fabric loader 0.15.11 or later | 0.3.0 |
 | 1.20.5 to 1.20.6 | 1.20.6 | 1.20.6 | 21 | Forge 50.x | 0.3.0 |
 | 1.20.5 to 1.20.6 | 1.20.6 | 1.20.6 | 21 | NeoForge 20.6.x | 0.3.0 |
 | 1.20.5 to 1.20.6 | 1.20.6 | 1.20.5, 1.20.6 | 21 | Fabric loader 0.15.10 or later | 0.3.0 |
@@ -54,7 +54,7 @@ Side: required on the server only. Vanilla clients join.
 | 1.20.2 | 1.20.2 | 1.20.2 | 17 | NeoForge 20.2.x | 0.3.0 |
 | 1.20.2 | 1.20.2 | 1.20.2 | 17 | Fabric loader 0.14.22 or later | 0.3.0 |
 | 1.20 to 1.20.1 | 1.20.1 | 1.20, 1.20.1 | 17 | Forge 46.x, 47.x | 0.1.1 |
-| 1.20 to 1.20.1 | 1.20.1 | 1.20, 1.20.1 | 17 | Fabric loader 0.16.10 or later | 0.2.0 |
+| 1.20 to 1.20.1 | 1.20.1 | 1.20, 1.20.1 | 17 | Fabric loader 0.16.10 or later | 0.3.0 |
 
 The Fabric JARs do not need Fabric API; the loader version they ask for is the one the current Fabric API of that Minecraft version needs. The 1.20.5 one needs 0.15.10, the first loader whose Mixin knows Java 21, and the Forge 1.21 one needs Forge 51.0.23 for the same reason. A patch missing from the declared ones has no stable build of that loader. NeoForge for 1.20.1 has no JAR of its own: it is a fork of Forge 47 that loads Forge mods, and the Forge JAR is not tested on it. 26.4 waits for a stable build of the three loaders, after 1.0.0.
 

@@ -4,23 +4,21 @@ All notable changes to Chunk Limits are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-22
+
+Adds Fabric, and every Minecraft release from 1.20 to 26.3. Version 0.2.0 was never published; its changes are here.
+
 ### Added
 
-- Every Minecraft release from 1.20.2 to 1.21.11, and 26.1 to 26.3, on Forge, NeoForge and Fabric, wherever the loader has a stable build. The 1.20.1 JARs also run on 1.20, and the 1.21.1 ones on 1.21. All have the same rules, commands, alerts, markers and actions as the older versions. A ghastling that leaves its dried ghast and a copper golem freed from its statue are never refused, since the game has already removed the block.
+- Fabric, with the same rules, commands, alerts, markers and actions as the other loaders. Fabric API is not needed. Permission nodes work with the mods that bring fabric-permissions-api, such as LuckPerms; without one, op levels decide.
+- Every Minecraft release from 1.20 to 26.3, on Forge, NeoForge (from 1.20.2) and Fabric, wherever the loader has a stable build. The 1.20.1 JARs also run on 1.20, and the 1.21.1 ones on 1.21.
+- A ghastling that leaves its dried ghast and a copper golem freed from its statue are never refused, since the game has already removed the block.
 
 ### Fixed
 
-- In single player and on a LAN world, duplicating an allay, shearing a mooshroom, building a wither or a tadpole growing up no longer disturbs, now and then, the refusals of new mobs.
+- In single player and on a LAN world, the refusals of new mobs no longer go wrong now and then after an allay is duplicated, a mooshroom is sheared, a wither is built or a tadpole grows up.
 - With `actions.denyEntities` on, a full chunk no longer loses the mount of a player who left the game on it and comes back.
 - With `actions.denyEntities` on, a full chunk no longer uses up sniffer eggs, turtle eggs and frogspawn without giving their young, and a bee refused at the door of its hive no longer fills it with honey.
-
-## [0.2.0] - 2026-12-22
-
-Adds Fabric for Minecraft 1.20.1 and 1.21.1.
-
-### Added
-
-- Fabric for Minecraft 1.20.1 and 1.21.1, with the same rules, commands, alerts, markers and actions as the other loaders. Fabric API is not needed. Permission nodes work with the mods that bring fabric-permissions-api, such as LuckPerms; without one, op levels decide.
 
 ## [0.1.1] - 2026-12-18
 
@@ -68,7 +66,7 @@ First release, for Minecraft 1.21.1 on NeoForge.
 - Machines from other mods that only drop their inventory when a player breaks them lose it when the mod breaks them.
 - Clients from Minecraft 1.21.6 ask for confirmation before running the commands behind the `[Teleport]` and `[Show]` buttons.
 
-[Unreleased]: https://github.com/Palawizard/chunk-limits/compare/v0.2.0...HEAD
-[0.2.0]: https://github.com/Palawizard/chunk-limits/releases/tag/v0.2.0
+[Unreleased]: https://github.com/Palawizard/chunk-limits/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Palawizard/chunk-limits/releases/tag/v0.3.0
 [0.1.1]: https://github.com/Palawizard/chunk-limits/releases/tag/v0.1.1
 [0.1.0]: https://github.com/Palawizard/chunk-limits/releases/tag/v0.1.0
