@@ -25,10 +25,13 @@ function Get-MinecraftVersionSettings {
     $settings.BlockTagFolder = if ($protocol -ge 767) { 'block' } else { 'blocks' }
     $settings.FunctionFolder = if ($protocol -ge 767) { 'function' } else { 'functions' }
     $settings.BoatPerWood = $protocol -ge 768 # 1.21.2: one entity type per wood
+    $settings.PauseWhenEmpty = $protocol -ge 768 # 1.21.2: a server without players stops its levels
     $settings.Nbt1215 = $protocol -ge 770 # 1.21.5: equipment and texts as compounds, frames by block_pos
     $settings.DriedGhast = $protocol -ge 771 # 1.21.6
     $settings.ForgeEventBusLogs = $protocol -lt 771 # Forge 1.21.6 has a new event bus, which logs no exception of a listener
     $settings.CopperGolem = $protocol -ge 773 # 1.21.9
+    $settings.ForgeSilentRcon = $protocol -ge 775 # Forge 26.1 and later send no RCON packet for a command without output
+    $settings.SulfurCube = $protocol -ge 776 # 26.2
     $settings.PackFormatRange = $protocol -ge 773 # 1.21.9
     $settings.SnakeCaseGameRules = $protocol -ge 774 # 1.21.11
     $settings.BlockStateId = $protocol -ge 777 # 26.3: the block of a block state is its id, not its Name
@@ -78,7 +81,7 @@ function Get-SmokeItemNbt {
 }
 
 function Get-SmokeEquipmentNbt {
-    # What an entity wears and holds, by slot (mainhand, offhand, feet, legs, chest, head), and its
+    # What an entity wears and holds, by slot (mainhand, offhand, feet, legs, chest, head, from 1.21.5 body and saddle), and its
     # saddle, with the drop chances given by slot. Before 1.21.5: two lists of items, two lists of
     # chances (0 for a slot without one), and the saddle as an item for a horse, as a flag for a
     # strider, kept whatever the chances.

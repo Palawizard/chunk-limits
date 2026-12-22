@@ -80,7 +80,10 @@ function Get-SmokeVerdict {
         } elseif ($ExitCode -ne 0) {
             $problems.Add("it exited with code $ExitCode after the stop command.")
         }
-        if ($Log -notmatch $SavedPattern -or $Log -match 'Exception (stopping the server|closing the level)') { $problems.Add('it did not finish saving the world on shutdown.') }
+        # From 26.1 a server also saves the world once it has started: only the lines of the shutdown count.
+        $stopping = $Log.LastIndexOf(']: Stopping server')
+        $shutdown = if ($stopping -ge 0) { $Log.Substring($stopping) } else { '' }
+        if ($shutdown -notmatch $SavedPattern -or $Log -match 'Exception (stopping the server|closing the level)') { $problems.Add('it did not finish saving the world on shutdown.') }
         # The server saves the world and can exit with code 0 after a crash too.
         $crash = $lines | Where-Object { $_ -match 'Encountered an unexpected exception|crash report has been saved to|unable to save this crash report' } | Select-Object -First 1
         if ($crash) { $problems.Add("the server crashed: $($crash.Trim())") }
@@ -189,19 +192,25 @@ function Open-RconConnection {
 
 function Invoke-Rcon {
     # Sends one command on its own connection and returns the server's answer. Only the connection is
-    # retried; the command is sent once.
-    param([int]$Port, [string]$Password, [string]$Command, [int]$Retries = 0)
+    # retried; the command is sent once. -SilentWhenEmpty is for a server that sends nothing for a command
+    # without output, as Forge 26.x: any other server answers every command, or this throws.
+    param([int]$Port, [string]$Password, [string]$Command, [int]$Retries = 0, [switch]$SilentWhenEmpty)
     $rcon = Open-RconConnection -Port $Port -Password $Password -Retries $Retries
     try {
         Send-RconRequest -Stream $rcon.Stream -RequestId 2 -Type 2 -Body $Command
-        # Forge 26.x sends nothing for a command without output. After half a second, a request of a type
-        # the server does not know follows, on its own as the server drops the second of two packets it
-        # reads at once: its answer comes first only when the command had none.
-        if (-not $rcon.Client.Client.Poll(500000, [System.Net.Sockets.SelectMode]::SelectRead)) {
-            Send-RconRequest -Stream $rcon.Stream -RequestId 3 -Type 99 -Body ''
-        }
+        # After half a second of silence, a request of a type the server does not know follows, on its own
+        # as the server drops the second of two packets it reads at once. The server answers in order: this
+        # answer comes first only when the command had none.
+        $probed = $SilentWhenEmpty -and -not $rcon.Client.Client.Poll(500000, [System.Net.Sockets.SelectMode]::SelectRead)
+        if ($probed) { Send-RconRequest -Stream $rcon.Stream -RequestId 3 -Type 99 -Body '' }
         $reply = Read-RconReply -Stream $rcon.Stream
-        $answer = if ($reply.Id -eq 3) { '' } else { $reply.Body.Trim() }
+        if ($reply.Id -eq 2) {
+            $answer = $reply.Body.Trim()
+        } elseif ($probed -and $reply.Id -eq 3 -and $reply.Body -match '^Unknown request') {
+            $answer = ''
+        } else {
+            throw "unexpected reply $($reply.Id): $($reply.Body)"
+        }
         Write-Host "  rcon> $Command -> $answer"
         return $answer
     } catch {

@@ -1,0 +1,13 @@
+[22Dec2026 11:33:30.294] [main/INFO] [chunklimits/]: [chunklimits] loaded on fabric, band 26.3
+[22Dec2026 11:33:38.082] [Server thread/INFO] [net.minecraft.server.dedicated.DedicatedServer/]: Done (3.335s)! For help, type "help"
+[22Dec2026 11:33:38.150] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Saving chunks for level 'ServerLevel[smokeworld]'/minecraft:overworld
+[22Dec2026 11:33:39.766] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Saving chunks for level 'ServerLevel[smokeworld]'/minecraft:the_end
+[22Dec2026 11:33:39.768] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Saving chunks for level 'ServerLevel[smokeworld]'/minecraft:the_nether
+[22Dec2026 11:33:42.240] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: System chat: [Rcon: Stopping the server]
+[22Dec2026 11:33:42.241] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Stopping server
+[22Dec2026 11:33:42.248] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Saving players
+[22Dec2026 11:33:42.248] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Saving worlds
+[22Dec2026 11:33:42.376] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Saving chunks for level 'ServerLevel[smokeworld]'/minecraft:overworld
+[22Dec2026 11:33:42.645] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Saving chunks for level 'ServerLevel[smokeworld]'/minecraft:the_end
+[22Dec2026 11:33:42.651] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Saving chunks for level 'ServerLevel[smokeworld]'/minecraft:the_nether
+[22Dec2026 11:33:42.727] [Server thread/INFO] [net.minecraft.server.rcon.thread.GenericThread/]: Thread RCON Listener stopped
