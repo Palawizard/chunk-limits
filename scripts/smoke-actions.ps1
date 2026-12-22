@@ -290,11 +290,7 @@ $sourceRules = @'
     {"name": "ghastlings", "kind": "entities", "targets": ["minecraft:happy_ghast"], "limit": 0},
     {"name": "coppers", "kind": "entities", "targets": ["minecraft:copper_golem"], "limit": 0},
     {"name": "traders", "kind": "entities", "targets": ["minecraft:wandering_trader"], "limit": 0},
-    {"name": "llamas", "kind": "entities", "targets": ["minecraft:trader_llama"], "limit": 0},
-    {"name": "sniffers", "kind": "entities", "targets": ["minecraft:sniffer"], "limit": 0},
-    {"name": "turtles", "kind": "entities", "targets": ["minecraft:turtle"], "limit": 0},
-    {"name": "tadpoles", "kind": "entities", "targets": ["minecraft:tadpole"], "limit": 0},
-    {"name": "bees", "kind": "entities", "targets": ["minecraft:bee"], "limit": 0}
+    {"name": "llamas", "kind": "entities", "targets": ["minecraft:trader_llama"], "limit": 0}
   ]
 }
 '@
@@ -367,8 +363,6 @@ function Invoke-SmokeDenialSources {
     Invoke-SmokeRcon -Command "kill @e[type=minecraft:pig,x=$x0,y=190,z=$z0,dx=16,dy=40,dz=16]" -Pattern 'Killed' | Out-Null
     Write-Host '  a spawner at the limit spawned no cow, and the pigs riding them were added on their own'
 
-    Invoke-SmokeHatching
-    Invoke-SmokeBeehive
     if ($versionSettings.TrialSpawner) { Invoke-SmokeTrialSpawner }
     if ($versionSettings.DriedGhast) { Invoke-SmokeDriedGhast }
     if ($versionSettings.CopperGolem) { Invoke-SmokeCopperGolem }
