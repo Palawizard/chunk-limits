@@ -1,0 +1,13 @@
+pluginManagement {
+    repositories {
+        // First: the portal sends ForgeGradle to Maven Central, which refuses busy CI addresses.
+        maven { url = 'https://maven.minecraftforge.net/' }
+        gradlePluginPortal()
+    }
+}
+
+plugins {
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
+rootProject.name = 'chunk-limits-1.21.3-forge'

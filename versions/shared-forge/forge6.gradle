@@ -1,0 +1,52 @@
+// Applied after versions/shared/band.gradle by the Forge bands before 26.1, which build with
+// ForgeGradle 6. Forge runs with the SRG names before 1.20.6 and with the Mojang names from there on:
+// only the bands with SRG names add the Mixin plugin, whose refmap maps the mixin targets to them.
+def srgNames = plugins.hasPlugin('org.spongepowered.mixin')
+
+minecraft {
+    mappings channel: 'official', version: project.minecraft_version
+    reobf = srgNames
+}
+
+// The Forge Maven comes before Maven Central, so a rate-limited Central does not break the build.
+repositories {
+    maven { url = 'https://maven.minecraftforge.net/' }
+    maven { url = 'https://repo.spongepowered.org/repository/maven-public/' }
+    mavenCentral()
+}
+
+// Some Forge libraries ask for log4j 2.11.+, which makes each build ask Maven Central for its versions.
+configurations.configureEach {
+    resolutionStrategy.eachDependency {
+        if (requested.group == 'org.apache.logging.log4j' && requested.version == '2.11.+') {
+            useVersion '2.11.2'
+        }
+    }
+}
+
+dependencies {
+    minecraft "net.minecraftforge:forge:${project.minecraft_version}-${project.forge_version}"
+}
+
+tasks.named('jar', Jar) {
+    manifest {
+        attributes('MixinConfigs': 'chunklimits.mixins.json')
+    }
+}
+
+if (srgNames) {
+    dependencies {
+        annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+    }
+
+    mixin {
+        add sourceSets.main, 'chunklimits.refmap.json'
+    }
+
+    // ForgeGradle only maps the release JAR back to the SRG names the server runs with.
+    reobf {
+        testmodJar {}
+    }
+
+    tasks.named('build') { dependsOn 'reobfTestmodJar' }
+}
