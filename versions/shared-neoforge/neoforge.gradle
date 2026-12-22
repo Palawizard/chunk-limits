@@ -14,8 +14,16 @@ neoForge {
     }
 }
 
-// NeoForge reads neoforge.mods.toml from 1.20.5 on, and mods.toml before.
+// NeoForge reads neoforge.mods.toml from 1.20.5 on, and mods.toml before, where 1.20.2 only knows
+// the older field of a required dependency.
 def minor = project.minecraft_version.tokenize('.').collect { it.toInteger() }
 if (minor[0] == 1 && minor[1] == 20 && minor[2] < 5) {
-    tasks.withType(ProcessResources).configureEach { rename('neoforge.mods.toml', 'mods.toml') }
+    tasks.withType(ProcessResources).configureEach {
+        rename('neoforge.mods.toml', 'mods.toml')
+        if (minor[2] < 4) {
+            filesMatching('META-INF/neoforge.mods.toml') {
+                filter { it.replace('type = "required"', 'mandatory = true') }
+            }
+        }
+    }
 }

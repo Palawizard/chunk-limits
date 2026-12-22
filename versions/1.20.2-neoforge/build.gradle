@@ -1,6 +1,85 @@
+import groovy.json.JsonSlurper
+import java.util.zip.ZipInputStream
+import javax.inject.Inject
+import org.gradle.api.artifacts.repositories.RepositoryResourceAccessor
+
 plugins {
     id 'java-library'
     id 'net.neoforged.moddev' version '2.0.149'
+}
+
+/**
+ * NeoForge 20.2 is published without the variants ModDevGradle asks for, which came with 20.4: this
+ * rule adds them from the config of its userdev JAR.
+ */
+abstract class ModDevVariants implements ComponentMetadataRule {
+    @Inject
+    abstract ObjectFactory getObjects()
+
+    @Inject
+    abstract RepositoryResourceAccessor getResources()
+
+    @Override
+    void execute(ComponentMetadataContext context) {
+        def id = context.details.id
+        def userdev = "${id.name}-${id.version}-userdev.jar"
+        def config = null
+        resources.withResource("net/neoforged/neoforge/${id.version}/${userdev}") { stream ->
+            def zip = new ZipInputStream(stream)
+            while (zip.nextEntry.name != 'config.json') {
+            }
+            config = new JsonSlurper().parseText(zip.getText('UTF-8'))
+        }
+        def minecraft = 'net.neoforged:minecraft-dependencies:1.20.2'
+        def modules = config.modules
+
+        // The sources Gradle derives from the POM would bring those of every dependency.
+        context.details.withVariant('sources') { it.withDependencies { list -> list.removeAll { true } } }
+        variant(context, 'modDevConfig', 'neoforge-moddev-config', null, [], userdev)
+        variant(context, 'modDevBundle', 'neoforge-moddev-bundle', null, [config.mcp, minecraft], userdev)
+        variant(context, 'modDevModulePath', 'neoforge-moddev-module-path', null, modules, null)
+        variant(context, 'modDevApiElements', 'neoforge-dependencies', Usage.JAVA_API, config.libraries + minecraft, null)
+        variant(context, 'modDevRuntimeElements', 'neoforge-dependencies', Usage.JAVA_RUNTIME,
+                modules + config.libraries + minecraft, null)
+    }
+
+    private void variant(context, String name, String capability, String usage, List<String> dependencies, String file) {
+        def objects = this.objects
+        context.details.addVariant(name) { variant ->
+            if (usage != null) {
+                variant.attributes {
+                    it.attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category, Category.LIBRARY))
+                    it.attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling, Bundling.EXTERNAL))
+                    it.attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, usage))
+                }
+            }
+            variant.withCapabilities {
+                it.removeCapability('net.neoforged', 'neoforge')
+                it.addCapability('net.neoforged', capability, context.details.id.version)
+            }
+            variant.withDependencies { list -> dependencies.each { list.add(it.replaceAll(/@(jar|zip)$/, '')) } }
+            if (file != null) {
+                variant.withFiles { it.addFile(file, file) }
+            }
+        }
+    }
+}
+
+dependencies {
+    components {
+        withModule('net.neoforged:neoforge', ModDevVariants)
+        // NeoForge 20.2 takes newer libraries than the exact versions Minecraft names.
+        withModule('net.neoforged:minecraft-dependencies') { details ->
+            details.allVariants {
+                withDependencies { list ->
+                    list.each { dependency ->
+                        def exact = dependency.versionConstraint.strictVersion
+                        if (exact) dependency.version { it.require exact }
+                    }
+                }
+            }
+        }
+    }
 }
 
 apply from: '../shared/band.gradle'
