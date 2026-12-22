@@ -46,7 +46,7 @@ Side: required on the server only. Vanilla clients join.
 | 1.21 to 1.21.1 | 1.21.1 | 1.21, 1.21.1 | 21 | Fabric loader 0.15.11 or later | 0.2.0 |
 | 1.20.5 to 1.20.6 | 1.20.6 | 1.20.6 | 21 | Forge 50.x | 0.3.0 |
 | 1.20.5 to 1.20.6 | 1.20.6 | 1.20.6 | 21 | NeoForge 20.6.x | 0.3.0 |
-| 1.20.5 to 1.20.6 | 1.20.6 | 1.20.5, 1.20.6 | 21 | Fabric loader 0.15.6 or later | 0.3.0 |
+| 1.20.5 to 1.20.6 | 1.20.6 | 1.20.5, 1.20.6 | 21 | Fabric loader 0.15.10 or later | 0.3.0 |
 | 1.20.3 to 1.20.4 | 1.20.4 | 1.20.3, 1.20.4 | 17 | Forge 49.x | 0.3.0 |
 | 1.20.3 to 1.20.4 | 1.20.4 | 1.20.4 | 17 | NeoForge 20.4.x | 0.3.0 |
 | 1.20.3 to 1.20.4 | 1.20.4 | 1.20.3, 1.20.4 | 17 | Fabric loader 0.15.1 or later | 0.3.0 |
@@ -56,7 +56,7 @@ Side: required on the server only. Vanilla clients join.
 | 1.20 to 1.20.1 | 1.20.1 | 1.20, 1.20.1 | 17 | Forge 46.x, 47.x | 0.1.1 |
 | 1.20 to 1.20.1 | 1.20.1 | 1.20, 1.20.1 | 17 | Fabric loader 0.16.10 or later | 0.2.0 |
 
-The Fabric JARs do not need Fabric API; the loader version they ask for is the one the current Fabric API of that Minecraft version needs. A patch missing from the declared ones has no stable build of that loader. 26.4 waits for a stable build of the three loaders.
+The Fabric JARs do not need Fabric API; the loader version they ask for is the one the current Fabric API of that Minecraft version needs. The 1.20.5 one needs 0.15.10, the first loader whose Mixin knows Java 21, and the Forge 1.21 one needs Forge 51.0.23 for the same reason. A patch missing from the declared ones has no stable build of that loader. 26.4 waits for a stable build of the three loaders.
 
 The release is the first one with that JAR. Before 0.3.0, the JARs for 1.20.1 and 1.21.1 did not declare 1.20 and 1.21.
 
