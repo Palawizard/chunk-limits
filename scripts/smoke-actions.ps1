@@ -16,7 +16,9 @@
 #     and a witch over limits of 0: the conversions are let through;
 #   - an iron golem built by a dispenser, a cod a dispenser empties from its bucket and a zombie that
 #     turns into a drowned are let through over limits of 0, as their blocks, bucket or old mob are
-#     used up; so is a pillager that joins a raid, which could not end without it.
+#     used up; so is a pillager that joins a raid, which could not end without it; from the versions
+#     that have them, so are a ghastling that leaves its dried ghast and a copper golem that PlainBot
+#     frees from its statue with an axe.
 # A reload to rules without the hoppers rule closes the hopper incidents, each logged, and answers
 # their number. In the same chunk: an armor stand placed by PlainBot and a boat from a dispenser are
 # let through over a limit of 0, a spawner spawns no cow (the pig riding each cow it makes is added
@@ -43,10 +45,15 @@ $denyRules = @'
     {"name": "golems", "kind": "entities", "targets": ["minecraft:iron_golem"], "limit": 0},
     {"name": "cods", "kind": "entities", "targets": ["minecraft:cod"], "limit": 0},
     {"name": "drowned", "kind": "entities", "targets": ["minecraft:drowned"], "limit": 0},
+    {"name": "ghastlings", "kind": "entities", "targets": ["minecraft:happy_ghast"], "limit": 0},
+    {"name": "coppers", "kind": "entities", "targets": ["minecraft:copper_golem"], "limit": 0},
     {"name": "pillagers", "kind": "entities", "targets": ["minecraft:pillager"], "limit": 0}
   ]
 }
 '@
+# The mod warns about a target the game does not know.
+if (-not $versionSettings.DriedGhast) { $denyRules = $denyRules -replace '(?m)^.*"ghastlings".*\r?\n', '' }
+if (-not $versionSettings.CopperGolem) { $denyRules = $denyRules -replace '(?m)^.*"coppers".*\r?\n', '' }
 
 function Move-SmokeBot {
     # Teleports a client and waits until the server accepts its item uses again; the position as the
@@ -257,10 +264,45 @@ function Invoke-SmokeDenials {
     Invoke-SmokeRcon -Command 'fill 4202 200 4002 4204 208 4008 minecraft:air' -Pattern 'Successfully filled' | Out-Null
     Invoke-SmokeRcon -Command 'fill 4193 200 4008 4195 203 4010 minecraft:air' -Pattern 'Successfully filled' | Out-Null
     Write-Host '  an iron golem and a cod from dispensers, a zombie turned drowned and a raider were let through over limits of 0'
+    $rules = 'frogs', 'piglins', 'witches', 'golems', 'cods', 'drowned', 'pillagers'
+    if ($versionSettings.DriedGhast) {
+        Invoke-SmokeDriedGhast
+        $rules += 'ghastlings'
+    }
+    if ($versionSettings.CopperGolem) {
+        Invoke-SmokeCopperGolem
+        $rules += 'coppers'
+    }
     # The next config closes the incidents still open and says how many: these end on their own first.
-    foreach ($rule in 'frogs', 'piglins', 'witches', 'golems', 'cods', 'drowned', 'pillagers') {
+    foreach ($rule in $rules) {
         Wait-SmokeLog -Pattern "\[Chunk Limits\] #\d+ $rule closed at 0/0 in minecraft:overworld chunk 262 250" | Out-Null
     }
+}
+
+function Invoke-SmokeDriedGhast {
+    # In the chunk of Invoke-SmokeDenials, with its rules. A command would let the ghastling through: the
+    # test mod gives the soaked block its tick outside of one.
+    $offset = Get-SmokeLogOffset
+    Invoke-SmokeRcon -Command 'setblock 4198 200 4003 minecraft:dried_ghast[hydration=3,waterlogged=true]' -Pattern 'Changed the block' | Out-Null
+    Invoke-SmokeRcon -Command 'cqtest blocktick 4198 200 4003' -Pattern '^block tick asked$' | Out-Null
+    Wait-SmokeCount -X 4192 -Z 4000 -Rule 'ghastlings' -Count 1
+    if ((Get-ServerLogText $serverDir).Substring($offset) -match 'Refused \d+ ghastlings') { throw 'The ghastling was refused.' }
+    Invoke-SmokeRcon -Command 'kill @e[type=minecraft:happy_ghast]' -Pattern 'Killed' | Out-Null
+    Invoke-SmokeRcon -Command 'fill 4196 200 4001 4200 201 4005 minecraft:air replace minecraft:water' | Out-Null
+    Write-Host '  a ghastling that left its dried ghast was let through over a limit of 0'
+}
+
+function Invoke-SmokeCopperGolem {
+    # In the chunk of Invoke-SmokeDenials, with its rules and PlainBot at 4200 4008.
+    $offset = Get-SmokeLogOffset
+    Invoke-SmokeRcon -Command 'setblock 4201 200 4010 minecraft:copper_golem_statue' -Pattern 'Changed the block' | Out-Null
+    Invoke-SmokeRcon -Command 'item replace entity PlainBot weapon.mainhand with minecraft:iron_axe' -Pattern '^Replaced (a|1) slot' | Out-Null
+    Send-SmokeBotUse -Name 'PlainBot' -X 4201 -Y 200 -Z 4010
+    Wait-SmokeCount -X 4192 -Z 4000 -Rule 'coppers' -Count 1
+    Assert-SmokeBlock -X 4201 -Y 200 -Z 4010 -Block 'minecraft:air'
+    if ((Get-ServerLogText $serverDir).Substring($offset) -match 'Refused \d+ coppers') { throw 'The copper golem was refused.' }
+    Invoke-SmokeRcon -Command 'kill @e[type=minecraft:copper_golem]' -Pattern 'Killed' | Out-Null
+    Write-Host '  a copper golem freed from its statue by a player was let through over a limit of 0'
 }
 
 $sourceRules = @'

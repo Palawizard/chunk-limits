@@ -68,6 +68,7 @@ import net.minecraft.world.phys.Vec3;
  *       answers how many markers all these maps show, which is one for each still in its frame;
  *   <li>{@code raid <pos>} has a pillager join a raid at that position as the waves do, on a later
  *       task of the server: what a command adds is always let through;
+ *   <li>{@code blocktick <pos>} gives the block its scheduled tick, on a later task as well;
  *   <li>{@code asfake <command>} runs a command as a fake player without op, and answers its result or
  *       that the player may not run it; {@code asfakeop <command>} makes the player an operator for
  *       the time of the command.
@@ -132,6 +133,9 @@ public final class CqTestCommands {
                 .then(Commands.literal("raid")
                         .then(Commands.argument("pos", BlockPosArgument.blockPos())
                                 .executes(CqTestCommands::raid)))
+                .then(Commands.literal("blocktick")
+                        .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                                .executes(CqTestCommands::blockTick)))
                 .then(Commands.literal("asfake")
                         .then(Commands.argument("command", StringArgumentType.greedyString())
                                 .executes(context -> asFake(context, fakePlayer, false))))
@@ -194,6 +198,14 @@ public final class CqTestCommands {
             CqRaid.join(level, pos, pillager);
         });
         return answer(context, "raid asked");
+    }
+
+    private static int blockTick(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        ServerLevel level = context.getSource().getLevel();
+        BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
+        CqRaid.later(
+                level.getServer(), () -> level.getBlockState(pos).tick(level, pos, level.getRandom()));
+        return answer(context, "block tick asked");
     }
 
     @SuppressWarnings("unchecked")

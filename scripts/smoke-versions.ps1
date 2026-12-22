@@ -26,6 +26,8 @@ function Get-MinecraftVersionSettings {
     $settings.FunctionFolder = if ($protocol -ge 767) { 'function' } else { 'functions' }
     $settings.BoatPerWood = $protocol -ge 768 # 1.21.2: one entity type per wood
     $settings.Nbt1215 = $protocol -ge 770 # 1.21.5: equipment and texts as compounds, frames by block_pos
+    $settings.DriedGhast = $protocol -ge 771 # 1.21.6
+    $settings.CopperGolem = $protocol -ge 773 # 1.21.9
     $settings.PackFormatRange = $protocol -ge 773 # 1.21.9
     $settings.SnakeCaseGameRules = $protocol -ge 774 # 1.21.11
     $settings.BlockStateId = $protocol -ge 777 # 26.3: the block of a block state is its id, not its Name
