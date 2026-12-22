@@ -8,7 +8,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.Permission;
 import net.minecraft.server.permissions.PermissionLevel;
 import net.minecraft.world.level.gamerules.GameRules;
-import net.minecraft.world.level.levelgen.Heightmap;
 
 /** Calls whose signature changes between Minecraft versions; one copy per version that changes one. */
 public final class Game {
@@ -31,12 +30,6 @@ public final class Game {
     static boolean teleport(
             ServerPlayer player, ServerLevel level, double x, double y, double z, float yaw, float pitch) {
         return player.teleportTo(level, x, y, z, Set.of(), yaw, pitch, true);
-    }
-
-    /** The y above the highest motion-blocking block of a column, its chunk loaded first. */
-    static int surface(ServerLevel level, int x, int z) {
-        level.getChunk(x >> 4, z >> 4);
-        return level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
     }
 
     /** False while {@code /tick freeze} holds the game. */
