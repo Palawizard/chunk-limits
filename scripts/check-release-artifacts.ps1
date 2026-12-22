@@ -35,12 +35,11 @@ function Get-ReleaseJar {
 }
 
 function Get-MetadataPath {
-    param([string]$Loader)
-    switch ($Loader) {
-        'fabric' { 'fabric.mod.json' }
-        'neoforge' { 'META-INF/neoforge.mods.toml' }
-        default { 'META-INF/mods.toml' }
-    }
+    param([string]$Loader, [version]$Minecraft)
+    if ($Loader -eq 'fabric') { return 'fabric.mod.json' }
+    # NeoForge has a file name of its own since 1.20.5.
+    if ($Loader -eq 'neoforge' -and $Minecraft -ge [version]'1.20.5') { return 'META-INF/neoforge.mods.toml' }
+    return 'META-INF/mods.toml'
 }
 
 function Get-EntrypointClass {
@@ -72,10 +71,10 @@ foreach ($band in (Get-VersionMatrix).bands) {
         $label = "$($band.id)/$loaderName"
         try {
             $jar = Get-ReleaseJar $band.loaders.$loaderName
-            $metadataPath = Get-MetadataPath $loaderName
+            $metadataPath = Get-MetadataPath $loaderName $band.compileTarget
             $required = @($metadataPath, "$modId.mixins.json", "$packagePath/core/ModInfo.class", (Get-EntrypointClass $loaderName))
-            # Forge 47 runs with SRG names, so its mixins need the refmap written at build time.
-            if ($loaderName -eq 'forge') { $required += "$modId.refmap.json" }
+            # Forge runs with SRG names before 1.20.6: its mixins need the refmap written at build time.
+            if ($loaderName -eq 'forge' -and [version]$band.compileTarget -lt [version]'1.20.6') { $required += "$modId.refmap.json" }
             $zip = [System.IO.Compression.ZipFile]::OpenRead($jar.FullName)
             try {
                 $entries = @($zip.Entries | ForEach-Object { $_.FullName })
@@ -110,7 +109,7 @@ foreach ($band in (Get-VersionMatrix).bands) {
             $declared = if ($loaderName -eq 'fabric') { "`"minecraft`": `"$($band.declaredRange.Trim('[', ']'))`"" } else { $band.declaredRange }
             if (-not $metadata.Contains($declared)) { throw "$($jar.Name): $metadataPath does not declare Minecraft $($band.declaredRange)." }
             if ($manifest -notmatch "(?m)^Loader-Name: $loaderName\s*$") { throw "$($jar.Name): the manifest has no Loader-Name: $loaderName." }
-            # Forge 47 applies no mixin unless the manifest names the mixin config.
+            # Forge applies no mixin unless the manifest names the mixin config.
             if ($loaderName -eq 'forge' -and $manifest -notmatch "(?m)^MixinConfigs: $([regex]::Escape("$modId.mixins.json"))\s*$") {
                 throw "$($jar.Name): the manifest has no MixinConfigs: $modId.mixins.json."
             }

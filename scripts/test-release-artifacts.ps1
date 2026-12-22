@@ -60,7 +60,7 @@ function Add-JarEntry {
 
 function Test-ForgeJar {
     param([System.IO.Compression.ZipArchive]$Zip)
-    return [bool]$Zip.GetEntry('META-INF/mods.toml')
+    return [bool]$Zip.GetEntry("$packagePath/forge/$($modProps['mod_name'] -replace '[^A-Za-z]', '')Forge.class")
 }
 
 function Set-JarText {
@@ -80,6 +80,10 @@ $sourceJars = @(Get-ChildItem -LiteralPath $ArtifactsRoot -Recurse -Filter '*.ja
 if ($sourceJars.Count -eq 0) { throw "No release JAR under $ArtifactsRoot. Build the bands first." }
 $jarCounts = @{ All = $sourceJars.Count }
 foreach ($name in 'forge', 'fabric') { $jarCounts[$name] = @($sourceJars | Where-Object { $_.Name -like "*-$name-*" }).Count }
+$jarCounts['refmap'] = @($sourceJars | Where-Object {
+        $zip = [System.IO.Compression.ZipFile]::OpenRead($_.FullName)
+        try { $zip.GetEntry("$modId.refmap.json") } finally { $zip.Dispose() }
+    }).Count
 
 $dir = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
 New-Item -ItemType Directory -Path $dir | Out-Null
@@ -107,8 +111,8 @@ try {
             Change = { param($zip) Add-JarEntry $zip 'JoinBot.class' } }
         @{ Name = 'a JAR with a test mod class'; Expect = 'contains test files'
             Change = { param($zip) Add-JarEntry $zip "$packagePath/testmod/neoforge/CqTestNeoForge.class" } }
-        @{ Name = 'a Forge JAR without its refmap'; Expect = "is missing $modId\.refmap\.json"; Only = 'forge'
-            Change = { param($zip) if (Test-ForgeJar $zip) { Remove-JarEntry $zip "$modId.refmap.json" } } }
+        @{ Name = 'a JAR without the refmap its Forge needs'; Expect = "is missing $modId\.refmap\.json"; Only = 'refmap'
+            Change = { param($zip) if ($zip.GetEntry("$modId.refmap.json")) { Remove-JarEntry $zip "$modId.refmap.json" } } }
         @{ Name = 'a Fabric JAR that accepts other Minecraft versions'; Expect = 'does not declare Minecraft'; Only = 'fabric'
             Change = { param($zip) if ($zip.GetEntry('fabric.mod.json')) { Set-JarText $zip 'fabric.mod.json' '"minecraft": "' '"minecraft": ">=' } } }
         @{ Name = 'a Forge JAR whose manifest does not name the mixin config'; Expect = 'manifest has no MixinConfigs'; Only = 'forge'
