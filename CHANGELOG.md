@@ -16,9 +16,10 @@ Adds Fabric, and every Minecraft release from 1.20 to 26.3. Version 0.2.0 was ne
 
 ### Fixed
 
-- In single player and on a LAN world, the refusals of new mobs no longer go wrong now and then after an allay is duplicated, a mooshroom is sheared, a wither is built or a tadpole grows up.
+- In single player and on a LAN world, duplicating an allay, shearing a mooshroom, building a wither or a tadpole growing up could now and then disturb the refusal of new mobs. This is fixed.
 - With `actions.denyEntities` on, a full chunk no longer loses the mount of a player who left the game on it and comes back.
-- With `actions.denyEntities` on, a full chunk no longer uses up sniffer eggs, turtle eggs and frogspawn without giving their young, and a bee refused at the door of its hive no longer fills it with honey.
+- With `actions.denyEntities` on, a full chunk no longer uses up sniffer eggs, turtle eggs and frogspawn without giving their young.
+- With `actions.denyEntities` on, bees that leave their hive are never refused. Before, a refused bee added honey to the hive, and was lost if the hive was broken.
 
 ## [0.1.1] - 2026-12-18
 
