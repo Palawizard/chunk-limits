@@ -94,6 +94,10 @@ try {
             Change = { param($zip) Remove-JarEntry $zip @('fabric.mod.json', 'META-INF/neoforge.mods.toml', 'META-INF/mods.toml' | Where-Object { $zip.GetEntry($_) })[0] } }
         @{ Name = 'a JAR without its mixin config'; Expect = "is missing $modId\.mixins\.json"
             Change = { param($zip) Remove-JarEntry $zip "$modId.mixins.json" } }
+        @{ Name = 'a JAR whose mixin config leaves out a mixin'; Expect = "$modId\.mixins\.json does not name ExtraMixin\."
+            Change = { param($zip) Add-JarEntry $zip "$packagePath/mixin/ExtraMixin.class" } }
+        @{ Name = 'a JAR whose mixin config names a missing mixin'; Expect = "$modId\.mixins\.json names EntityMixin, which"
+            Change = { param($zip) Remove-JarEntry $zip "$packagePath/mixin/EntityMixin.class" } }
         @{ Name = 'a JAR without the core classes'; Expect = "is missing $packagePath/core/ModInfo\.class"
             Change = { param($zip) Remove-JarEntry $zip "$packagePath/core/ModInfo.class" } }
         @{ Name = 'a JAR with a core test class'; Expect = 'contains test files'

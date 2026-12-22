@@ -9,7 +9,8 @@ param(
 
 # Checks that every band and loader produced exactly one release JAR with its loader
 # metadata, its mixin config, the core classes and the loader entrypoint and no test file,
-# and that no metadata placeholder was left unexpanded.
+# that the mixin config names every mixin class of the JAR and no other, and that no metadata
+# placeholder was left unexpanded.
 
 . (Join-Path $PSScriptRoot 'common.ps1')
 Assert-BandSelection -OnlyBands $OnlyBands
@@ -88,6 +89,16 @@ foreach ($band in (Get-VersionMatrix).bands) {
                         @($testClassPrefixes | Where-Object { $entry -eq "$_.class" -or $entry.StartsWith("$_`$") }).Count -gt 0
                     })
                 if ($testFiles.Count -gt 0) { throw "$($jar.Name) contains test files: $($testFiles -join ', ')." }
+                # A mixin class left out of the config is never applied, and the game says nothing.
+                $mixins = Read-ZipText $zip "$modId.mixins.json" | ConvertFrom-Json
+                $listed = @(@($mixins.mixins) + @($mixins.server) + @($mixins.client) | Where-Object { $_ } | ForEach-Object { "$_" })
+                $mixinFolder = ($mixins.package -replace '\.', '/') + '/'
+                $shipped = @($entries | Where-Object { $_.StartsWith($mixinFolder) -and $_ -match '/[^/$]+\.class$' } |
+                        ForEach-Object { $_.Substring($mixinFolder.Length) -replace '\.class$' -replace '/', '.' })
+                $unlisted = @($shipped | Where-Object { $listed -notcontains $_ })
+                $absent = @($listed | Where-Object { $shipped -notcontains $_ })
+                if ($unlisted.Count -gt 0) { throw "$($jar.Name): $modId.mixins.json does not name $($unlisted -join ', ')." }
+                if ($absent.Count -gt 0) { throw "$($jar.Name): $modId.mixins.json names $($absent -join ', '), which the JAR does not hold." }
                 $metadata = Read-ZipText $zip $metadataPath
                 $manifest = Read-ZipText $zip 'META-INF/MANIFEST.MF'
             } finally {
