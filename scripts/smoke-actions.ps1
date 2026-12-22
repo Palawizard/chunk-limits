@@ -161,7 +161,7 @@ function Invoke-SmokeDenials {
 
     $fakeOffset = Get-SmokeLogOffset
     $answer = Invoke-SmokeRcon -Command 'cqtest fakeplace 4198 199 4006' -Pattern '^fakeplace '
-    if ($answer -notmatch '^fakeplace (SUCCESS|CONSUME)') { throw "The fake player could not place its hopper: $answer" }
+    if ($answer -notmatch '^fakeplace done$') { throw "The fake player could not place its hopper: $answer" }
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'hoppers' -Count 4
     Assert-SmokeBlock -X 4198 -Y 200 -Z 4006 -Block 'minecraft:hopper'
     if ((Get-ServerLogText $serverDir).Substring($fakeOffset) -match 'Refused \d+ hoppers') { throw 'The hopper of a fake player was refused.' }
