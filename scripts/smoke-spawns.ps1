@@ -172,7 +172,7 @@ function Invoke-SmokeSpawns {
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'cows' -Count 3
     Write-Host '  a cow egg used on a cow at the limit gave no baby and stayed in the hand'
 
-    # A player's shears take another path than a dispenser's on Forge and NeoForge 1.20.x.
+    # A player's shears take another path than a dispenser's on Forge up to 1.21.1 and on NeoForge 1.20.2.
     $offset = Get-SmokeLogOffset
     $botOffset = (Get-JoinBotLog $serverDir 'PlainBot').Length
     Invoke-SmokeRcon -Command 'summon minecraft:mooshroom 4200.5 200 4010.5 {NoAI:1b}' -Pattern 'Summoned' | Out-Null

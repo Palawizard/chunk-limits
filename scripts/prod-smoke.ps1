@@ -10,8 +10,10 @@ param(
     # Another Fabric loader than the band's, to check the oldest one its metadata accepts.
     [string]$FabricLoader,
     # Another patch of the band than the one it compiles against, with the loader version the matrix
-    # gives for it, or -LoaderVersion for a patch the matrix does not have yet.
+    # gives for it.
     [string]$Minecraft,
+    # Another loader version, such as the oldest one the metadata accepts, or the one of a patch the
+    # matrix does not have yet.
     [string]$LoaderVersion,
     [int]$ServerPort = 25566,
     [int]$RconPort = 25576,
@@ -40,9 +42,11 @@ $versionSettings = Get-MinecraftVersionSettings $Minecraft
 
 $modProps = Get-ModProperties
 $bandProps = Get-BandProperties $loaderConfig
-if ($Minecraft -ne $band.compileTarget) {
-    if (-not $LoaderVersion) { $LoaderVersion = $loaderConfig.patches.$Minecraft }
+if ($Minecraft -ne $band.compileTarget -and -not $LoaderVersion) {
+    $LoaderVersion = $loaderConfig.patches.$Minecraft
     if (-not $LoaderVersion) { throw "The matrix has no $Loader version for Minecraft $Minecraft in band $BandId`: give -LoaderVersion." }
+}
+if ($LoaderVersion) {
     $bandProps[@{ fabric = 'fabric_loader_version'; forge = 'forge_version'; neoforge = 'neo_version' }[$Loader]] = $LoaderVersion
 }
 if ($FabricLoader) { $bandProps['fabric_loader_version'] = $FabricLoader }
