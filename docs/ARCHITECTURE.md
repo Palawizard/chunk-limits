@@ -76,7 +76,7 @@ The hooks are the same on every version. These mixins differ because the game or
 | From | Difference | Mixin |
 |---|---|---|
 | 1.20.1 | Commands run through `Commands.performCommand`, and datapack functions through `ServerFunctionManager.execute` without it | `CommandExecutionMixin` and `FunctionExecutionMixin`, which 1.20.2 has its own copy of as functions take arguments; from 1.20.3 the first covers both |
-| 1.20.1 and 1.20.2, Forge; 1.20.2, NeoForge | The loader moves the body of `MushroomCow.shear`, which a dispenser calls, to its own `shearInternal`, which a player's shears reach through `onSheared` | `MushroomCowMixin` of `shared-forge` and of the 1.20.2 NeoForge band |
+| 1.20.1 to 1.21.1, Forge; 1.20.2 only, NeoForge | The loader moves the body of `MushroomCow.shear`, which a dispenser calls, to its own `shearInternal`, which a player's shears reach through `onSheared` | `MushroomCowMixin` of `shared-forge` and of the 1.20.2 NeoForge band |
 | 1.20.1 | Only mobs can be on a lead, and the saved lead is a tag of the mob | `MobLeashAccessor`; from 1.20.5 `Leads` asks `Mob.mayBeLeashed`, and from 1.21 the game's `Leashable` |
 | 1.20.1 | The boat has its own `destroy`, which drops it but does not remove it | `BoatInvoker`; from 1.20.3 `VehicleEntityInvoker` |
 | 1.20.3 | Trial spawners, behind an experiment until 1.21 | `TrialSpawnerMixin` |
