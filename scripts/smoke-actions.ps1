@@ -384,8 +384,9 @@ function Invoke-SmokeDenialSources {
     Invoke-SmokeRcon -Command 'kill @e[type=minecraft:wandering_trader]' -Pattern 'Killed' | Out-Null
     Write-Host "  a wandering trader and its $llamas llamas, each leashed to it, were let through over limits of 0"
 
-    # Two cows in love in a glass pen: their baby is refused.
-    Invoke-SmokeRcon -Command 'fill 4193 199 4011 4197 202 4014 minecraft:glass hollow' -Pattern 'Successfully filled' | Out-Null
+    # Two cows in love in a stone pen: their baby is refused. Glass would go over the rule of the
+    # removals scenario and take the block cap of its first pass.
+    Invoke-SmokeRcon -Command 'fill 4193 199 4011 4197 202 4014 minecraft:stone hollow' -Pattern 'Successfully filled' | Out-Null
     $offset = Get-SmokeLogOffset
     Invoke-SmokeRcon -Command 'summon minecraft:cow 4194.5 200 4012.5 {InLove:600,Tags:["cq_breed"]}' -Pattern 'Summoned' | Out-Null
     Invoke-SmokeRcon -Command 'summon minecraft:cow 4196.5 200 4013.5 {InLove:600,Tags:["cq_breed"]}' -Pattern 'Summoned' | Out-Null
