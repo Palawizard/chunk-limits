@@ -19,7 +19,7 @@ final class EntityTypeFacts implements TargetFacts<EntityType<?>> {
 
     @Override
     public boolean hasTag(EntityType<?> type, String tag) {
-        return type.is(TagKey.create(Registries.ENTITY_TYPE, Game.id(tag)));
+        return type.builtInRegistryHolder().is(TagKey.create(Registries.ENTITY_TYPE, Ids.of(tag)));
     }
 
     @Override
@@ -29,13 +29,11 @@ final class EntityTypeFacts implements TargetFacts<EntityType<?>> {
 
     @Override
     public boolean knownId(String id) {
-        return BuiltInRegistries.ENTITY_TYPE.containsKey(Game.id(id));
+        return BuiltInRegistries.ENTITY_TYPE.containsKey(Ids.of(id));
     }
 
     @Override
     public boolean knownTag(String tag) {
-        // A tag a datapack reload dropped stays in the registry's tag map; the holders lose it.
-        var key = TagKey.create(Registries.ENTITY_TYPE, Game.id(tag));
-        return BuiltInRegistries.ENTITY_TYPE.holders().anyMatch(holder -> holder.is(key));
+        return Ids.knownTag(BuiltInRegistries.ENTITY_TYPE, TagKey.create(Registries.ENTITY_TYPE, Ids.of(tag)));
     }
 }

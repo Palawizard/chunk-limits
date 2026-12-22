@@ -1,171 +1,140 @@
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Packet ids of one protocol version, by name: incoming ids, then outgoing ones ending in
- * {@code Out}. A packet that does not exist in that version has no entry.
+ * What one protocol version changes for this client: the packet ids, by name (incoming ones, then
+ * outgoing ones ending in {@code Out}), and the packet layouts, each named after the first protocol
+ * that has it.
  */
-record JoinBotProfile(
-        String minecraft,
-        int protocol,
-        boolean configurationPhase,
-        boolean helloHasOptionalUuid,
-        boolean particleStatusInClientInfo,
-        boolean teleportIdFirst,
-        boolean commandHasSignatures,
-        boolean itemHasNbt,
-        Map<String, Integer> ids) {
+record JoinBotProfile(int protocol, Map<String, Integer> ids) {
+    /**
+     * From 1.21 on, the ids are those of the server's generated packets.json report; before it, the
+     * registration order in {@code ConnectionProtocol} and in the {@code *Protocols} classes. A dash is
+     * a packet that does not exist.
+     */
+    private static final String PACKETS = """
+            protocol                          763 764 765 766 767 768 769 770 771 772 773 774 775 776 777
+            loginDisconnect                     0   0   0   0   0   0   0   0   0   0   0   0   0   0   0
+            loginSuccess                        2   2   2   2   2   2   2   2   2   2   2   2   2   2   2
+            loginCompression                    3   3   3   3   3   3   3   3   3   3   3   3   3   3   3
+            loginCustomQuery                    4   4   4   4   4   4   4   4   4   4   4   4   4   4   4
+            loginCookieRequest                  -   -   -   5   5   5   5   5   5   5   5   5   5   5   5
+            loginAcknowledged                   -   3   3   3   3   3   3   3   3   3   3   3   3   3   3
+            loginCustomQueryAnswer              2   2   2   2   2   2   2   2   2   2   2   2   2   2   2
+            loginCookieResponse                 -   -   -   4   4   4   4   4   4   4   4   4   4   4   4
+            cfgCookieRequest                    -   -   -   0   0   0   0   0   0   0   0   0   0   0   0
+            cfgDisconnect                       -   1   1   2   2   2   2   2   2   2   2   2   2   2   2
+            cfgFinish                           -   2   2   3   3   3   3   3   3   3   3   3   3   3   3
+            cfgKeepAlive                        -   3   3   4   4   4   4   4   4   4   4   4   4   4   4
+            cfgPing                             -   4   4   5   5   5   5   5   5   5   5   5   5   5   5
+            cfgSelectKnownPacks                 -   -   -  14  14  14  14  14  14  14  14  14  14  14  15
+            cfgCodeOfConduct                    -   -   -   -   -   -   -   -   -   -  19  19  19  19  20
+            cfgClientInformationOut             -   0   0   0   0   0   0   0   0   0   0   0   0   0   0
+            cfgCookieResponseOut                -   -   -   1   1   1   1   1   1   1   1   1   1   1   1
+            cfgFinishOut                        -   2   2   3   3   3   3   3   3   3   3   3   3   3   3
+            cfgKeepAliveOut                     -   3   3   4   4   4   4   4   4   4   4   4   4   4   4
+            cfgPongOut                          -   4   4   5   5   5   5   5   5   5   5   5   5   5   5
+            cfgSelectKnownPacksOut              -   -   -   7   7   7   7   7   7   7   7   7   7   7   7
+            cfgAcceptCodeOfConductOut           -   -   -   -   -   -   -   -   -   -   9   9   9   9   9
+            playAddEntity                       1   1   1   1   1   1   1   1   1   1   1   1   1   1   1
+            playBlockUpdate                    10   9   9   9   9   9   9   8   8   8   8   8   8   8   8
+            playChunkBatchFinished              -  12  12  12  12  12  12  11  11  11  11  11  11  11  11
+            playContainerSetContent            18  19  19  19  19  19  19  18  18  18  18  18  18  18  18
+            playContainerSetSlot               20  21  21  21  21  21  21  20  20  20  20  20  20  20  20
+            playDisconnect                     26  27  27  29  29  29  29  28  28  28  32  32  32  32  32
+            playKeepAlive                      35  36  36  38  38  39  39  38  38  38  43  43  44  44  45
+            playLogin                          40  41  41  43  43  44  44  43  43  43  48  48  49  49  50
+            playPing                           50  51  51  53  53  55  55  54  54  54  59  59  61  61  62
+            playPlayerPosition                 60  62  62  64  64  66  66  65  65  65  70  70  72  72  73
+            playRemoveEntities                 62  64  64  66  66  71  71  70  70  70  75  75  77  77  78
+            playSectionBlocksUpdate            67  69  71  73  73  78  78  77  77  77  82  82  84  84  86
+            playSetActionBarText               70  72  74  76  76  81  81  80  80  80  85  85  87  87  89
+            playSetEntityData                  82  84  86  88  88  93  93  92  92  92  97  97  99  99 101
+            playStartConfiguration              - 101 103 105 105 112 112 111 111 111 116 116 118 118 120
+            playSystemChat                    100 103 105 108 108 115 115 114 114 114 119 119 121 121 124
+            playAcceptTeleportationOut          0   0   0   0   0   0   0   0   0   0   0   0   0   0   0
+            playChatCommandOut                  4   4   4   4   4   5   5   5   6   6   6   6   7   7   7
+            playChunkBatchReceivedOut           -   7   7   8   8   9   9   9  10  10  10  10  11  11  11
+            playClientInformationOut            8   9   9  10  10  12  12  12  13  13  13  13  14  14  14
+            playClientTickEndOut                -   -   -   -   -  11  11  11  12  12  12  12  13  13  13
+            playConfigurationAcknowledgedOut    -  11  11  12  12  14  14  14  15  15  15  15  16  16  16
+            playInteractOut                    16  18  19  22  22  24  24  24  25  25  25  25  26  26  26
+            playKeepAliveOut                   18  20  21  24  24  26  26  26  27  27  27  27  28  28  28
+            playMovePlayerPosRotOut            21  23  24  27  27  29  29  29  30  30  30  30  31  31  31
+            playPlayerLoadedOut                 -   -   -   -   -   -  42  42  43  43  43  43  44  44  44
+            playPongOut                        32  35  36  39  39  41  43  43  44  44  44  44  45  45  45
+            playUseItemOnOut                   49  52  53  56  56  58  60  62  63  63  63  63  66  66  66
+            """;
+
+    /** The profile of a protocol version, or null for one that is not in the table. */
+    static JoinBotProfile of(int protocol) {
+        List<String[]> rows =
+                PACKETS.lines().map(line -> line.trim().split(" +")).toList();
+        int column = Arrays.asList(rows.get(0)).indexOf(String.valueOf(protocol));
+        if (column < 0) {
+            return null;
+        }
+        Map<String, Integer> ids = new HashMap<>();
+        for (String[] row : rows.subList(1, rows.size())) {
+            if (!row[column].equals("-")) {
+                ids.put(row[0], Integer.valueOf(row[column]));
+            }
+        }
+        return new JoinBotProfile(protocol, ids);
+    }
+
     int id(String packet) {
         return ids.getOrDefault(packet, -1);
     }
 
-    // 1.20.1 (protocol 763): ids are the registration order in ConnectionProtocol.
-    static final JoinBotProfile MC_1_20_1 = new JoinBotProfile(
-            "1.20.1",
-            763,
-            false,
-            true,
-            false,
-            false,
-            true,
-            true,
-            Map.ofEntries(
-                    Map.entry("loginDisconnect", 0),
-                    Map.entry("loginSuccess", 2),
-                    Map.entry("loginCompression", 3),
-                    Map.entry("loginCustomQuery", 4),
-                    Map.entry("loginCustomQueryAnswer", 2),
-                    Map.entry("playAddEntity", 1),
-                    Map.entry("playBlockUpdate", 10),
-                    Map.entry("playContainerSetContent", 18),
-                    Map.entry("playContainerSetSlot", 20),
-                    Map.entry("playDisconnect", 26),
-                    Map.entry("playKeepAlive", 35),
-                    Map.entry("playLogin", 40),
-                    Map.entry("playPing", 50),
-                    Map.entry("playPlayerPosition", 60),
-                    Map.entry("playRemoveEntities", 62),
-                    Map.entry("playSectionBlocksUpdate", 67),
-                    Map.entry("playSetActionBarText", 70),
-                    Map.entry("playSetEntityData", 82),
-                    Map.entry("playSystemChat", 100),
-                    Map.entry("playAcceptTeleportationOut", 0),
-                    Map.entry("playChatCommandOut", 4),
-                    Map.entry("playClientInformationOut", 8),
-                    Map.entry("playKeepAliveOut", 18),
-                    Map.entry("playMovePlayerPosRotOut", 21),
-                    Map.entry("playPongOut", 32),
-                    Map.entry("playUseItemOnOut", 49)));
+    /** 1.20.2: a configuration phase between login and play, and the player's UUID always sent. */
+    boolean configurationPhase() {
+        return protocol >= 764;
+    }
 
-    // 1.21.1 (protocol 767) and 26.3 (protocol 777): ids from the server's generated packets.json report.
-    // The packets the smoke test observes (entities, blocks, slots, action bar, commands) are only
-    // listed for 1.20.1 and 1.21.1, the bands the smoke test runs on.
-    static final JoinBotProfile MC_1_21_1 = new JoinBotProfile(
-            "1.21.1",
-            767,
-            true,
-            false,
-            false,
-            false,
-            false,
-            false,
-            Map.ofEntries(
-                    Map.entry("loginDisconnect", 0),
-                    Map.entry("loginSuccess", 2),
-                    Map.entry("loginCompression", 3),
-                    Map.entry("loginCustomQuery", 4),
-                    Map.entry("loginCookieRequest", 5),
-                    Map.entry("loginAcknowledged", 3),
-                    Map.entry("loginCustomQueryAnswer", 2),
-                    Map.entry("loginCookieResponse", 4),
-                    Map.entry("cfgCookieRequest", 0),
-                    Map.entry("cfgDisconnect", 2),
-                    Map.entry("cfgFinish", 3),
-                    Map.entry("cfgKeepAlive", 4),
-                    Map.entry("cfgPing", 5),
-                    Map.entry("cfgSelectKnownPacks", 14),
-                    Map.entry("playAddEntity", 1),
-                    Map.entry("playBlockUpdate", 9),
-                    Map.entry("playContainerSetContent", 19),
-                    Map.entry("playContainerSetSlot", 21),
-                    Map.entry("playRemoveEntities", 66),
-                    Map.entry("playSectionBlocksUpdate", 73),
-                    Map.entry("playSetActionBarText", 76),
-                    Map.entry("playSetEntityData", 88),
-                    Map.entry("playChatCommandOut", 4),
-                    Map.entry("cfgClientInformationOut", 0),
-                    Map.entry("cfgCookieResponseOut", 1),
-                    Map.entry("cfgFinishOut", 3),
-                    Map.entry("cfgKeepAliveOut", 4),
-                    Map.entry("cfgPongOut", 5),
-                    Map.entry("cfgSelectKnownPacksOut", 7),
-                    Map.entry("playChunkBatchFinished", 12),
-                    Map.entry("playDisconnect", 29),
-                    Map.entry("playKeepAlive", 38),
-                    Map.entry("playLogin", 43),
-                    Map.entry("playPing", 53),
-                    Map.entry("playPlayerPosition", 64),
-                    Map.entry("playStartConfiguration", 105),
-                    Map.entry("playSystemChat", 108),
-                    Map.entry("playAcceptTeleportationOut", 0),
-                    Map.entry("playChunkBatchReceivedOut", 8),
-                    Map.entry("playClientInformationOut", 10),
-                    Map.entry("playConfigurationAcknowledgedOut", 12),
-                    Map.entry("playKeepAliveOut", 24),
-                    Map.entry("playMovePlayerPosRotOut", 27),
-                    Map.entry("playPongOut", 39),
-                    // Registration order of SERVERBOUND_TEMPLATE in GameProtocols.
-                    Map.entry("playUseItemOnOut", 56)));
+    /** Before 1.20.2 the NBT of an item has a name at its root. */
+    boolean itemNbtHasName() {
+        return protocol < 764;
+    }
 
-    static final JoinBotProfile MC_26_3 = new JoinBotProfile(
-            "26.3",
-            777,
-            true,
-            false,
-            true,
-            true,
-            false,
-            false,
-            Map.ofEntries(
-                    Map.entry("loginDisconnect", 0),
-                    Map.entry("loginSuccess", 2),
-                    Map.entry("loginCompression", 3),
-                    Map.entry("loginCustomQuery", 4),
-                    Map.entry("loginCookieRequest", 5),
-                    Map.entry("loginAcknowledged", 3),
-                    Map.entry("loginCustomQueryAnswer", 2),
-                    Map.entry("loginCookieResponse", 4),
-                    Map.entry("cfgCookieRequest", 0),
-                    Map.entry("cfgDisconnect", 2),
-                    Map.entry("cfgFinish", 3),
-                    Map.entry("cfgKeepAlive", 4),
-                    Map.entry("cfgPing", 5),
-                    Map.entry("cfgSelectKnownPacks", 15),
-                    Map.entry("cfgCodeOfConduct", 20),
-                    Map.entry("cfgClientInformationOut", 0),
-                    Map.entry("cfgCookieResponseOut", 1),
-                    Map.entry("cfgFinishOut", 3),
-                    Map.entry("cfgKeepAliveOut", 4),
-                    Map.entry("cfgPongOut", 5),
-                    Map.entry("cfgSelectKnownPacksOut", 7),
-                    Map.entry("cfgAcceptCodeOfConductOut", 9),
-                    Map.entry("playChunkBatchFinished", 11),
-                    Map.entry("playDisconnect", 32),
-                    Map.entry("playKeepAlive", 45),
-                    Map.entry("playLogin", 50),
-                    Map.entry("playPing", 62),
-                    Map.entry("playPlayerPosition", 73),
-                    Map.entry("playStartConfiguration", 120),
-                    Map.entry("playSystemChat", 124),
-                    Map.entry("playAcceptTeleportationOut", 0),
-                    Map.entry("playChunkBatchReceivedOut", 11),
-                    Map.entry("playClientInformationOut", 14),
-                    Map.entry("playClientTickEndOut", 13),
-                    Map.entry("playConfigurationAcknowledgedOut", 16),
-                    Map.entry("playKeepAliveOut", 28),
-                    Map.entry("playMovePlayerPosRotOut", 31),
-                    Map.entry("playPlayerLoadedOut", 44),
-                    Map.entry("playPongOut", 45)));
+    /** 1.20.3: text components are network NBT, not JSON strings. */
+    boolean textIsNbt() {
+        return protocol >= 765;
+    }
 
-    static final List<JoinBotProfile> ALL = List.of(MC_1_20_1, MC_1_21_1, MC_26_3);
+    /** Before 1.20.5 a command always carries its signatures, and an item its NBT. */
+    boolean commandHasSignatures() {
+        return protocol < 766;
+    }
+
+    boolean itemHasNbt() {
+        return protocol < 766;
+    }
+
+    /** 1.21.2: a teleport starts with its id and carries a speed. */
+    boolean teleportIdFirst() {
+        return protocol >= 768;
+    }
+
+    /** 1.21.2: the client says how many particles it shows. */
+    boolean particleStatusInClientInfo() {
+        return protocol >= 768;
+    }
+
+    /** 1.21.2: a block hit says whether it is on the world border. */
+    boolean hitHasWorldBorder() {
+        return protocol >= 768;
+    }
+
+    /** 26.1: an interaction has no kind any more, attacks have their own packet, and it says where it hit. */
+    boolean interactionHasLocation() {
+        return protocol >= 775;
+    }
+
+    /** 26.3: the client confirms a teleport with its position. */
+    boolean teleportAnswerHasPosition() {
+        return protocol >= 777;
+    }
 }

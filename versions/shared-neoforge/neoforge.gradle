@@ -1,0 +1,15 @@
+// Applied by every NeoForge band after versions/shared/band.gradle.
+
+repositories {
+    mavenCentral()
+}
+
+neoForge {
+    version = project.neo_version
+
+    mods {
+        chunklimits {
+            sourceSet sourceSets.main
+        }
+    }
+}

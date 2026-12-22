@@ -37,6 +37,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $band = (Get-VersionMatrix).bands | Where-Object { $_.id -eq $BandId } | Select-Object -First 1
 if (-not $band) { throw "Unknown band '$BandId'." }
+if ([version]$band.compileTarget -ge [version]'1.21.9') { throw "The scene needs the spawnChunkRadius game rule, which Minecraft $($band.compileTarget) no longer has." }
 $loaderConfig = $band.loaders.$Loader
 $modProps = Get-ModProperties
 $modId = $modProps['mod_id']
@@ -73,6 +74,8 @@ function Initialize-PerfServer {
         'simulation-distance=10'
         'spawn-protection=0'
         'max-players=1'
+        # From 1.21.2 an empty server stops its levels.
+        'pause-when-empty-seconds=0'
     )
 }
 

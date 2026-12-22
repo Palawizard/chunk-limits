@@ -18,7 +18,9 @@ abstract class WitherSkullBlockMixin {
                     + "Lnet/minecraft/world/level/block/entity/SkullBlockEntity;)V",
             at = @At("HEAD"))
     private static void chunklimits$enterWither(Level level, BlockPos pos, SkullBlockEntity skull, CallbackInfo ci) {
-        EntityAdds.TRACKER.enterSpared();
+        if (!level.isClientSide()) {
+            EntityAdds.TRACKER.enterSpared();
+        }
     }
 
     @Inject(
@@ -26,6 +28,8 @@ abstract class WitherSkullBlockMixin {
                     + "Lnet/minecraft/world/level/block/entity/SkullBlockEntity;)V",
             at = @At("RETURN"))
     private static void chunklimits$exitWither(Level level, BlockPos pos, SkullBlockEntity skull, CallbackInfo ci) {
-        EntityAdds.TRACKER.exitSpared();
+        if (!level.isClientSide()) {
+            EntityAdds.TRACKER.exitSpared();
+        }
     }
 }

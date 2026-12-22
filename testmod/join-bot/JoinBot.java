@@ -40,6 +40,7 @@ public final class JoinBot {
     private static final int MAX_PACKET = 8 * 1024 * 1024;
     private static final String USE_ITEM_REQUEST = "joinbot:use-item-below";
     private static final String USE_ITEM_ON_REQUEST = "joinbot:use-item-on ";
+    private static final String USE_ITEM_ON_ENTITY_REQUEST = "joinbot:use-item-on-entity ";
     private static final String RUN_REQUEST = "joinbot:run ";
     private static final String LEAVE_REQUEST = "joinbot:leave";
 
@@ -88,20 +89,20 @@ public final class JoinBot {
         Map<String, String> options = new LinkedHashMap<>();
         for (int i = 0; i < args.length; i++) {
             if (!args[i].startsWith("--") || i + 1 >= args.length) {
-                System.err.println("Usage: java JoinBot.java --port <port> --protocol <763|767|777> --name <name>"
+                System.err.println("Usage: java JoinBot.java --port <port> --protocol <protocol> --name <name>"
                         + " [--host 127.0.0.1] [--stay-seconds 5] [--timeout-seconds 120] [--view-distance 8]");
                 System.exit(EXIT_USAGE);
             }
             options.put(args[i].substring(2), args[++i]);
         }
         JoinBotProfile profile = null;
-        for (JoinBotProfile candidate : JoinBotProfile.ALL) {
-            if (String.valueOf(candidate.protocol()).equals(options.get("protocol"))) {
-                profile = candidate;
-            }
+        try {
+            profile = JoinBotProfile.of(Integer.parseInt(options.getOrDefault("protocol", "")));
+        } catch (NumberFormatException e) {
+            // The message below names the option.
         }
         if (profile == null || !options.containsKey("port") || !options.containsKey("name")) {
-            System.err.println("--port, --name and a known --protocol (763, 767 or 777) are required.");
+            System.err.println("--port, --name and a known --protocol (763 to 777) are required.");
             System.exit(EXIT_USAGE);
         }
         JoinBot bot;
@@ -124,8 +125,7 @@ public final class JoinBot {
     }
 
     private int run() {
-        log("connecting to " + host + ":" + port + " as " + name + " (Minecraft " + profile.minecraft() + ", protocol "
-                + profile.protocol() + ")");
+        log("connecting to " + host + ":" + port + " as " + name + " (protocol " + profile.protocol() + ")");
         long deadline = System.currentTimeMillis() + timeoutSeconds * 1000;
         long leaveAt = Long.MAX_VALUE;
         try (Socket socket = new Socket()) {
@@ -195,7 +195,8 @@ public final class JoinBot {
         send(handshake);
         UUID offlineId = UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8));
         Buf hello = new Buf(0).string(name);
-        if (profile.helloHasOptionalUuid()) {
+        if (!profile.configurationPhase()) {
+            // The UUID is optional: true says that it follows.
             hello.bool(true);
         }
         hello.uuid(offlineId);
@@ -250,7 +251,7 @@ public final class JoinBot {
 
     private Integer handleConfiguration(int id, DataInputStream packet) throws IOException {
         if (id == profile.id("cfgDisconnect")) {
-            return disconnected(JoinBotText.read(packet).plain());
+            return disconnected(readText(packet).plain());
         } else if (id == profile.id("cfgKeepAlive")) {
             send(new Buf(profile.id("cfgKeepAliveOut")).i64(packet.readLong()));
         } else if (id == profile.id("cfgPing")) {
@@ -281,7 +282,7 @@ public final class JoinBot {
         } else if (id == profile.id("playLogin")) {
             joined = true;
             // Every login is a new world for the client: as the vanilla client, it says again that
-            // it has loaded it (26.3), and waits for a teleport before it reports a position.
+            // it has loaded it (1.21.4), and waits for a teleport before it reports a position.
             loadedSent = false;
             positionKnown = false;
             log("joined the world");
@@ -360,7 +361,7 @@ public final class JoinBot {
         yRot = (relatives & 8) != 0 ? yRot + nyRot : nyRot;
         xRot = (relatives & 16) != 0 ? xRot + nxRot : nxRot;
         Buf accept = new Buf(profile.id("playAcceptTeleportationOut")).varInt(teleportId);
-        if (profile.teleportIdFirst()) {
+        if (profile.teleportAnswerHasPosition()) {
             accept.f64(x).f64(y).f64(z).f32(yRot).f32(xRot);
         }
         send(accept);
@@ -372,14 +373,14 @@ public final class JoinBot {
         positionKnown = true;
         // On 26.3 the confirmation carries the position and the vanilla client sends nothing more
         // (ClientPacketListener#handleMovePlayer). The reports of every second go on.
-        if (!profile.teleportIdFirst()) {
+        if (!profile.teleportAnswerHasPosition()) {
             reportPosition();
         }
     }
 
     /** Text components are JSON strings before 1.20.3 and network NBT from 1.20.3. */
     private JoinBotText readText(DataInputStream packet) throws IOException {
-        return profile.configurationPhase() ? JoinBotText.read(packet) : JoinBotText.ofJson(readString(packet));
+        return profile.textIsNbt() ? JoinBotText.read(packet) : JoinBotText.ofJson(readString(packet));
     }
 
     private static void logText(String channel, JoinBotText text) {
@@ -394,6 +395,9 @@ public final class JoinBot {
         } else if (text.startsWith(USE_ITEM_ON_REQUEST)) {
             String[] at = text.substring(USE_ITEM_ON_REQUEST.length()).trim().split(" ");
             useItemOn(Integer.parseInt(at[0]), Integer.parseInt(at[1]), Integer.parseInt(at[2]));
+        } else if (text.startsWith(USE_ITEM_ON_ENTITY_REQUEST)) {
+            useItemOnEntity(Integer.parseInt(
+                    text.substring(USE_ITEM_ON_ENTITY_REQUEST.length()).trim()));
         } else if (text.startsWith(RUN_REQUEST)) {
             runCommand(text.substring(RUN_REQUEST.length()));
         } else if (text.equals(LEAVE_REQUEST)) {
@@ -409,7 +413,7 @@ public final class JoinBot {
     private void runCommand(String command) throws IOException {
         int packetId = profile.id("playChatCommandOut");
         if (packetId < 0) {
-            log("cannot run a command (Minecraft " + profile.minecraft() + ")");
+            log("cannot run a command (protocol " + profile.protocol() + ")");
             return;
         }
         Buf packet = new Buf(packetId).string(command);
@@ -431,21 +435,38 @@ public final class JoinBot {
         int packetId = profile.id("playUseItemOnOut");
         if (packetId < 0 || !positionKnown) {
             throw new IOException(
-                    "cannot use an item (Minecraft " + profile.minecraft() + ", position known " + positionKnown + ")");
+                    "cannot use an item (protocol " + profile.protocol() + ", position known " + positionKnown + ")");
         }
         // BlockPos.asLong: 26 bits of x, 26 bits of z, 12 bits of y.
         long pos = ((long) (bx & 0x3FFFFFF) << 38) | ((long) (bz & 0x3FFFFFF) << 12) | (by & 0xFFF);
         // Main hand, face up (Direction ordinal 1), hit at the middle of the face, not inside.
-        send(new Buf(packetId)
+        Buf use = new Buf(packetId)
                 .varInt(0)
                 .i64(pos)
                 .varInt(1)
                 .f32(0.5f)
                 .f32(1.0f)
                 .f32(0.5f)
-                .bool(false)
-                .varInt(++useSequence));
+                .bool(false);
+        if (profile.hitHasWorldBorder()) {
+            use.bool(false);
+        }
+        send(use.varInt(++useSequence));
         log("used the held item on " + bx + " " + by + " " + bz);
+    }
+
+    /** Uses the item in the main hand on an entity, by its network id, as a right click does. */
+    private void useItemOnEntity(int entityId) throws IOException {
+        Buf use = new Buf(profile.id("playInteractOut")).varInt(entityId);
+        if (profile.interactionHasLocation()) {
+            // Main hand, then where it hit: a single 0 is the zero vector.
+            use.varInt(0).u8(0);
+        } else {
+            // An interaction, not an attack, then the main hand.
+            use.varInt(0).varInt(0);
+        }
+        send(use.bool(false));
+        log("used the held item on entity " + entityId);
     }
 
     /**
@@ -463,13 +484,13 @@ public final class JoinBot {
     }
 
     /**
-     * On 1.20.1 and 1.21.1 the server moves its chunk tracking (which chunks load and tick around
+     * Before 26.3 the server moves its chunk tracking (which chunks load and tick around
      * the player) only when the client reports a position, not when it accepts a teleport. The
      * client sends its position after each teleport, then every second, as a vanilla client does
      * when it stands still.
      */
     private void sendPosition() throws IOException {
-        // The last byte is 0, not on ground: a boolean on 1.20.1 and 1.21.1, a flag byte on 26.3.
+        // The last byte is 0, not on ground: a boolean, then a flag byte from 1.21.2.
         send(new Buf(profile.id("playMovePlayerPosRotOut"))
                 .f64(x)
                 .f64(y)
@@ -477,8 +498,8 @@ public final class JoinBot {
                 .f32(yRot)
                 .f32(xRot)
                 .u8(0));
-        // On 26.3 the server accepts one position per client tick, and a client tick ends with this
-        // packet. 1.20.1 and 1.21.1 have no such packet.
+        // From 1.21.2 the server accepts one position per client tick, and a client tick ends with this
+        // packet.
         if (profile.id("playClientTickEndOut") >= 0) {
             send(new Buf(profile.id("playClientTickEndOut")));
         }

@@ -151,7 +151,7 @@ public final class LimitCommands {
         ChunkCounter<BlockState, EntityType<?>> counter = state.counter();
         int only = ruleName == null ? -1 : counter.rules().indexOf(ruleName);
         if (ruleName != null && only < 0) {
-            fail(context, Game.component(CommandLines.unknownRule(ruleName)));
+            fail(context, ChatComponents.of(CommandLines.unknownRule(ruleName)));
             return 0;
         }
         TopChunks top = new TopChunks();
@@ -209,35 +209,33 @@ public final class LimitCommands {
         List<ServerLevel> levels = new ArrayList<>();
         context.getSource().getServer().getAllLevels().forEach(levels::add);
         if (incident == null) {
-            fail(context, Game.component(CommandLines.noIncident(id)));
+            fail(context, ChatComponents.of(CommandLines.noIncident(id)));
             return 0;
         }
         ServerLevel level = level(levels, incident.dimension());
         if (level == null) {
-            fail(context, Game.component(CommandLines.dimensionNotLoaded(incident)));
+            fail(context, ChatComponents.of(CommandLines.dimensionNotLoaded(incident)));
             return 0;
         }
         TeleportSpot spot = TeleportSpot.of(incident);
         int y = spot.onSurface() ? Game.surface(level, spot.x(), spot.z()) : spot.y();
-        teleport(player, level, spot.x() + 0.5, y, spot.z() + 0.5);
-        // Another mod can cancel a change of dimension, and the game does not say so.
-        if (player.serverLevel() != level) {
-            fail(context, Game.component(CommandLines.notTeleported(incident)));
+        if (!teleport(player, level, spot.x() + 0.5, y, spot.z() + 0.5)) {
+            fail(context, ChatComponents.of(CommandLines.notTeleported(incident)));
             return 0;
         }
         send(context, List.of(CommandLines.teleported(incident)));
         return 1;
     }
 
-    /** Moves a player to another place, in any level, keeping where they look. */
-    private static void teleport(ServerPlayer player, ServerLevel level, double x, double y, double z) {
+    /** Moves a player to another place, in any level, keeping where they look; false when another mod cancelled it. */
+    private static boolean teleport(ServerPlayer player, ServerLevel level, double x, double y, double z) {
         float yaw = player.getYRot();
         float pitch = player.getXRot();
         // A sleeping player would be put back beside the bed on waking up. Waking turns them to it.
         if (player.isSleeping()) {
             player.stopSleepInBed(true, true);
         }
-        Game.teleport(player, level, x, y, z, yaw, pitch);
+        return Game.teleport(player, level, x, y, z, yaw, pitch);
     }
 
     private static int show(CommandContext<CommandSourceStack> context, int id) throws CommandSyntaxException {
@@ -248,12 +246,12 @@ public final class LimitCommands {
         }
         Incident incident = state.counter().incidents().get(id);
         if (incident == null) {
-            fail(context, Game.component(CommandLines.noIncident(id)));
+            fail(context, ChatComponents.of(CommandLines.noIncident(id)));
             return 0;
         }
         Markers.Answer answer = state.markers().show(state, player, incident);
         if (!answer.shown()) {
-            fail(context, Game.component(answer.line()));
+            fail(context, ChatComponents.of(answer.line()));
             return 0;
         }
         send(context, List.of(answer.line()));
@@ -288,7 +286,7 @@ public final class LimitCommands {
         }
         String error = LimitServer.reload();
         if (error != null) {
-            fail(context, Game.component(CommandLines.reloadFailed(error)));
+            fail(context, ChatComponents.of(CommandLines.reloadFailed(error)));
             return 0;
         }
         LimitServer after = LimitServer.current();
@@ -313,7 +311,7 @@ public final class LimitCommands {
 
     private static ServerLevel level(List<ServerLevel> levels, String dimension) {
         for (ServerLevel level : levels) {
-            if (Game.dimensionId(level).equals(dimension)) {
+            if (Ids.dimension(level).equals(dimension)) {
                 return level;
             }
         }
@@ -329,7 +327,7 @@ public final class LimitCommands {
     }
 
     private static void send(CommandContext<CommandSourceStack> context, List<AlertLine> lines) {
-        lines.forEach(line -> succeed(context, Game.component(line)));
+        lines.forEach(line -> succeed(context, ChatComponents.of(line)));
     }
 
     private static void succeed(CommandContext<CommandSourceStack> context, Component line) {

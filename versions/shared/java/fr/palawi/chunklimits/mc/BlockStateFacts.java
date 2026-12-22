@@ -4,6 +4,7 @@ import fr.palawi.chunklimits.core.rules.TargetFacts;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
 /** What the game knows about a block state, for block rules (RULE-01). */
@@ -19,7 +20,8 @@ final class BlockStateFacts implements TargetFacts<BlockState> {
 
     @Override
     public boolean hasTag(BlockState state, String tag) {
-        return state.is(TagKey.create(Registries.BLOCK, Game.id(tag)));
+        TagKey<Block> key = TagKey.create(Registries.BLOCK, Ids.of(tag));
+        return state.is(key);
     }
 
     @Override
@@ -29,13 +31,11 @@ final class BlockStateFacts implements TargetFacts<BlockState> {
 
     @Override
     public boolean knownId(String id) {
-        return BuiltInRegistries.BLOCK.containsKey(Game.id(id));
+        return BuiltInRegistries.BLOCK.containsKey(Ids.of(id));
     }
 
     @Override
     public boolean knownTag(String tag) {
-        // A tag a datapack reload dropped stays in the registry's tag map; the holders lose it.
-        var key = TagKey.create(Registries.BLOCK, Game.id(tag));
-        return BuiltInRegistries.BLOCK.holders().anyMatch(holder -> holder.is(key));
+        return Ids.knownTag(BuiltInRegistries.BLOCK, TagKey.create(Registries.BLOCK, Ids.of(tag)));
     }
 }

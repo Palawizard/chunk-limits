@@ -4,6 +4,7 @@
 
 . (Join-Path $PSScriptRoot 'common.ps1')
 . (Join-Path $PSScriptRoot 'smoke-helpers.ps1')
+. (Join-Path $PSScriptRoot 'smoke-versions.ps1')
 $failures = 0
 function Assert-That {
     param([bool]$Condition, [string]$Name)
@@ -17,7 +18,8 @@ function Get-ErrorMessage {
 
 # Fake RCON server run in a background runspace. It answers the login and the command with
 # 'pong' and counts connections and commands. 'drop-first' closes the first connection before
-# the login answer; 'drop-after-command' reads the command and closes without answering.
+# the login answer; 'drop-after-command' reads the command and closes without answering; 'no-answer'
+# only answers the packet after the command, and 'slow' answers the command after a second.
 $fakeRconServer = {
     param($Listener, $Mode, $Stats)
     function Read-Exact($Stream, $Count) {
@@ -58,14 +60,29 @@ $fakeRconServer = {
             if ($null -eq $commandId) { continue }
             $Stats.Commands++
             if ($Mode -eq 'drop-after-command') { continue }
+            if ($Mode -eq 'slow') { Start-Sleep -Seconds 1 }
+            if ($Mode -eq 'no-answer') {
+                $nextId = Read-Packet $stream
+                if ($null -ne $nextId) { Write-Packet $stream $nextId 'Unknown request 63' }
+                continue
+            }
+            if ($Mode -eq 'wrong-id') { Write-Packet $stream 3 'pong'; continue }
+            if ($Mode -eq 'wrong-probe-answer') {
+                $nextId = Read-Packet $stream
+                if ($null -ne $nextId) { Write-Packet $stream $nextId 'pong' }
+                continue
+            }
             Write-Packet $stream $commandId 'pong'
+            # As a real server, it leaves the closing to the client: closing on a request it has not read
+            # resets the connection, and on Windows the client may then lose the answer.
+            while ($null -ne (Read-Packet $stream)) { }
         } finally { $client.Close() }
     }
 }
 
 function Test-FakeRcon {
     # Runs Invoke-Rcon against the fake server and returns its answer or error and the counters.
-    param([string]$Mode, [int]$Retries)
+    param([string]$Mode, [int]$Retries, [switch]$SilentWhenEmpty)
     $listener = New-Object System.Net.Sockets.TcpListener -ArgumentList ([System.Net.IPAddress]::Loopback), 0
     $listener.Start()
     $stats = [hashtable]::Synchronized(@{ Connections = 0; Commands = 0 })
@@ -75,7 +92,7 @@ function Test-FakeRcon {
     try {
         $port = $listener.LocalEndpoint.Port
         $script:answer = $null
-        $errorMessage = Get-ErrorMessage { $script:answer = Invoke-Rcon -Port $port -Password 'p' -Command 'ping' -Retries $Retries }
+        $errorMessage = Get-ErrorMessage { $script:answer = Invoke-Rcon -Port $port -Password 'p' -Command 'ping' -Retries $Retries -SilentWhenEmpty:$SilentWhenEmpty }
         return @{ Answer = $script:answer; Error = $errorMessage; Connections = $stats.Connections; Commands = $stats.Commands }
     } finally {
         $listener.Stop()
@@ -124,6 +141,20 @@ try {
     $result = Test-FakeRcon -Mode 'drop-after-command' -Retries 3
     Assert-That (($result.Error -like "RCON 'ping'*failed*") -and ($result.Connections -eq 1) -and ($result.Commands -eq 1)) 'Invoke-Rcon never sends a command twice'
 
+    $result = Test-FakeRcon -Mode 'no-answer' -Retries 0 -SilentWhenEmpty
+    Assert-That (($null -eq $result.Error) -and ($result.Answer -eq '') -and ($result.Commands -eq 1)) 'Invoke-Rcon reads a command the server does not answer as empty'
+
+    foreach ($silent in $false, $true) {
+        $result = Test-FakeRcon -Mode 'slow' -Retries 0 -SilentWhenEmpty:$silent
+        Assert-That (($result.Answer -eq 'pong') -and ($result.Commands -eq 1)) "Invoke-Rcon waits for a slow answer (silent when empty: $silent)"
+
+        $result = Test-FakeRcon -Mode 'wrong-id' -Retries 0 -SilentWhenEmpty:$silent
+        Assert-That ($result.Error -like "*unexpected reply 3: pong*") "Invoke-Rcon refuses the reply to another request (silent when empty: $silent)"
+    }
+
+    $result = Test-FakeRcon -Mode 'wrong-probe-answer' -Retries 0 -SilentWhenEmpty
+    Assert-That ($result.Error -like "*unexpected reply 3: pong*") 'Invoke-Rcon only takes the answer to an unknown request for an empty one'
+
     # Lines of a real smoke boot (NeoForge 1.21.1, 2026-12-08): the mod's loaded line, the
     # offline mode warnings, the join and the RCON stop up to the save. Each case breaks one part.
     $bootLog = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'fixtures/neoforge-1.21.1-boot.log') -Raw
@@ -157,6 +188,18 @@ try {
     Test-OneProblem @{ Killed = $true; ExitCode = 137 } '*did not exit within 60 s*' 'Get-SmokeVerdict fails a server killed after the stop command'
     Test-OneProblem @{ ExitCode = 1 } '*exited with code 1 after the stop command*' 'Get-SmokeVerdict fails a non-zero exit code'
     Test-OneProblem @{ Log = $bootLog.Replace('All dimensions are saved', 'Saving chunks') } '*did not finish saving*' 'Get-SmokeVerdict fails a boot that did not save the world'
+    Test-OneProblem @{ SavedPattern = 'RCON Listener halted' } '*did not finish saving*' 'Get-SmokeVerdict looks for the save line of the Minecraft version'
+    Test-OneProblem @{ Log = "$bootLog$stamp [Server thread/ERROR] [minecraft/MinecraftServer]: Exception stopping the server" } '*did not finish saving*' 'Get-SmokeVerdict fails a save that threw'
+    Test-OneProblem @{ Log = "$stamp [IO-Worker-1/ERROR] [minecraft/IOWorker]: Failed to store chunk [3, 4]`n$bootLog" } '*lost a chunk: *Failed to store chunk*' 'Get-SmokeVerdict fails a boot that could not save a chunk'
+    # Lines of a real smoke boot (Fabric 26.3, 2026-12-22): the world is saved at the start too.
+    $log263 = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'fixtures/fabric-26.3-boot.log') -Raw
+    foreach ($minecraft in '26.2', '26.3') {
+        $late = @{ Log = $log263; ExpectedLine = '[chunklimits] loaded on fabric, band 26.3'; SavedPattern = (Get-MinecraftVersionSettings $minecraft).SavedPattern }
+        if ($minecraft -eq '26.2') { $late.Log = [regex]::Replace($log263, "(?m)^(.* )Saving chunks for level (.*the_nether)(\r?)$", '$1ThreadedAnvilChunkStorage: All dimensions are saved$3') }
+        Assert-That (@((Get-Verdict $late).Problems).Count -eq 0) "Get-SmokeVerdict passes a $minecraft boot that saved on shutdown"
+        $late.Log = [regex]::Replace($late.Log, '(?s)(\]: Stopping server\r?\n).*', '$1')
+        Test-OneProblem $late '*did not finish saving*' "Get-SmokeVerdict fails a $minecraft boot that saved at the start and not on shutdown"
+    }
     $modWarnings = @(
         "[modloading-worker-0/WARN] [chunklimits/]: config file is invalid",
         "[main/ERROR] [net.neoforged.fml.loading.moddiscovery.ModFileParser/]: mod:chunklimits has no pack.mcmeta",

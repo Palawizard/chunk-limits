@@ -13,7 +13,8 @@ import java.util.Map;
  * its parts in order. From 1.20.3 a component is network NBT; field names are those of the 1.21.1
  * {@code ComponentSerialization} and {@code Style} codecs ({@code text}, {@code translate},
  * {@code with}, {@code extra}, {@code clickEvent} with {@code action} and {@code value},
- * {@code hoverEvent} with {@code action} and {@code contents}). Before 1.20.3 it is a JSON string
+ * {@code hoverEvent} with {@code action} and {@code contents}); from 1.21.5 on, the events are
+ * {@code click_event} with {@code command} or {@code value} and {@code hover_event} with {@code value}. Before 1.20.3 it is a JSON string
  * with the same fields, read with the parser of the mod's core.
  */
 record JoinBotText(String plain, List<String> clicks, List<String> hovers) {
@@ -68,8 +69,11 @@ record JoinBotText(String plain, List<String> clicks, List<String> hovers) {
         if (compound.get("clickEvent") instanceof Map<?, ?> click) {
             clicks.add(click.get("action") + " " + click.get("value"));
         }
-        if (compound.get("hoverEvent") instanceof Map<?, ?> hover) {
-            Object contents = hover.get("contents");
+        if (compound.get("click_event") instanceof Map<?, ?> click) {
+            clicks.add(click.get("action") + " " + either(click, "command", "value"));
+        }
+        if (either(compound, "hoverEvent", "hover_event") instanceof Map<?, ?> hover) {
+            Object contents = either(hover, "contents", "value");
             hovers.add("show_text".equals(hover.get("action")) ? of(contents).plain() : hover.get("action") + "");
         }
         if (compound.get("extra") != null) {
@@ -77,11 +81,18 @@ record JoinBotText(String plain, List<String> clicks, List<String> hovers) {
         }
     }
 
-    /** Skips the NBT of an item before 1.20.5: nothing, or a compound whose root has a name. */
-    static void skipItemNbt(DataInputStream packet) throws IOException {
+    private static Object either(Map<?, ?> compound, String name, String other) {
+        Object value = compound.get(name);
+        return value != null ? value : compound.get(other);
+    }
+
+    /** Skips the NBT of an item before 1.20.5: nothing, or a compound, whose root has a name before 1.20.2. */
+    static void skipItemNbt(DataInputStream packet, boolean named) throws IOException {
         int type = packet.readUnsignedByte();
         if (type != 0) {
-            packet.readUTF();
+            if (named) {
+                packet.readUTF();
+            }
             readNbt(packet, type, 0);
         }
     }

@@ -80,3 +80,21 @@ Decision:
 Options considered: op levels only on Fabric, which would leave LuckPerms users unable to give a node to staff who are not operators; bundling the API in the JAR, one more copy to update; the intermediate versions after 1.0.0.
 
 Consequences: the smoke test runs the Fabric servers both ways, without the API and with it. 1.0.0 waits for the last band.
+
+## ADR-007: One source tree in layers for every Minecraft version
+
+Status: Accepted (2026-12-22). Completes ADR-001.
+
+Context: with two Minecraft versions, the code that differed had one copy per version in `versions/common-<mc>`. The bands planned before 1.0.0 go from 1.20.1 to 26.3 on three loaders, about thirty in all. One copy per version would repeat the same file up to fifteen times, and a fix would have to reach each of them.
+
+Decision:
+
+- The code common to every band is written for the oldest version, 1.20.1. A file that a version changes gets a new copy in `versions/since-<mc>`, used from that version until a later copy replaces it. The same goes for a loader with `versions/shared-<loader>` and `versions/since-<mc>-<loader>`, and for the test mod.
+- Classes that Mojang renamed or moved are listed in `versions/renames.json` and replaced when the sources are generated.
+- The mixin config is generated from the mixin classes of the band.
+- Each band stays a standalone Gradle project with its own JAR, which declares only the Minecraft patches it passed the smoke test on. The whole smoke suite runs on every band; the checks a version cannot run are listed in TESTING.md.
+- A Fabric band asks for the loader version that the current Fabric API of its Minecraft version needs, since almost every server has it.
+
+Options considered: a preprocessor with version comments in the code (Stonecutter, Manifold), which puts a tool and a second syntax in every file; one branch per Minecraft version, where each fix is merged fifteen times; one JAR per loader for a range of versions through reflection, which the smoke test could not prove for each patch without running on it anyway.
+
+Consequences: a class whose signature changes often is kept small (`Game`, `Ids`, `EntityCalls`), so its copies are short. An IDE opens the generated sources of one band; an edit has to go back to the layer. A version bump starts with the build of the band, whose errors say which files need a copy.

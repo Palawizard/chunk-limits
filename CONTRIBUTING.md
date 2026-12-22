@@ -68,6 +68,10 @@ The scripts run on PowerShell 7 (`pwsh`, Windows, Linux or macOS) and on Windows
 
 Band ids and loaders are listed in `versions/version-matrix.json`. Server installs are cached in `build/prod-smoke`, and `prod-smoke-all.ps1` skips a JAR that already passed. To fix formatting, run `./gradlew spotlessApply` in `core/`, `core/gradlew -p versions spotlessApply` for the code of the bands, or `core/gradlew -p testmod spotlessApply` for the test tools.
 
+### Where the code of a band is
+
+The bands share their sources in layers: `versions/shared`, then what each Minecraft version or loader changes in `versions/since-<mc>`, `versions/shared-<loader>` and `versions/since-<mc>-<loader>` (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)). Change the layer, never `build/generated/`. A new `since` copy of a file holds only what that version changes: when a small part of a class changes, move that part to a class of its own first.
+
 ## Code style
 
 - Java at the version each band requires (17, 21 or 25). The core compiles on Java 17.

@@ -11,13 +11,15 @@
 #     entity add from each source, entity chunk change, entity removal, block placement by a
 #     dispenser. The trace logs each hook once per boot, so a wait proves that the hook was
 #     reached during the boot, not that this step reached it.
-# Then the limit scenarios of smoke-limits.ps1, the action scenarios of smoke-actions.ps1, the
-# removal scenarios of smoke-removals.ps1 and the marker scenarios of smoke-markers.ps1, and a
-# second boot with a broken config file.
+# Then the limit scenarios of smoke-limits.ps1, the action scenarios of smoke-actions.ps1 and
+# smoke-spawns.ps1, the removal scenarios of smoke-removals.ps1 and the marker scenarios of
+# smoke-markers.ps1, and a second boot with a broken config file. From 1.21.2 the server of that boot
+# is paused, as it is empty: the commands still answer, and the mod's own clock stops with the levels.
 # Works on Windows PowerShell 5.1 and on PowerShell 7.
 
 . (Join-Path $PSScriptRoot 'smoke-limits.ps1')
 . (Join-Path $PSScriptRoot 'smoke-actions.ps1')
+. (Join-Path $PSScriptRoot 'smoke-spawns.ps1')
 . (Join-Path $PSScriptRoot 'smoke-removals.ps1')
 . (Join-Path $PSScriptRoot 'smoke-markers.ps1')
 
@@ -29,9 +31,16 @@ function Get-SmokeServerProperties {
 
 function Invoke-SmokeRcon {
     param([string]$Command, [string]$Pattern)
-    $answer = Invoke-Rcon -Port $RconPort -Password $rconPassword -Command $Command -Retries 30
+    $silent = $Loader -eq 'forge' -and $versionSettings.ForgeSilentRcon
+    $answer = Invoke-Rcon -Port $RconPort -Password $rconPassword -Command $Command -Retries 30 -SilentWhenEmpty:$silent
     if ($Pattern -and $answer -notmatch $Pattern) { throw "RCON '$Command' answered '$answer', expected /$Pattern/." }
     return $answer
+}
+
+function Set-SmokeGameRule {
+    param([string]$Rule, [ValidateSet('true', 'false')][string]$Value)
+    $name = Get-SmokeGameRule $versionSettings $Rule
+    Invoke-SmokeRcon -Command "gamerule $name $Value" -Pattern "$name.* is now set to:? $Value$" | Out-Null
 }
 
 function Add-SmokeExpectedError {
@@ -52,6 +61,20 @@ function Wait-SmokeHook {
         throw
     }
     Write-Host "  hook $Hook reached"
+}
+
+function Test-SmokeHook {
+    # Whether the hook is reached within $Seconds. A server that stops meanwhile still throws.
+    param([string]$Hook, [int]$Seconds)
+    $pattern = "\[$($modProps['mod_id'])\] hook $([regex]::Escape($Hook)) reached"
+    $deadline = (Get-Date).AddSeconds($Seconds)
+    while ((Get-ServerLogText $serverDir) -notmatch $pattern) {
+        if ($script:serverProcess.HasExited) { throw "The server stopped while waiting for the hook $Hook." }
+        if ((Get-Date) -gt $deadline) { return $false }
+        Start-Sleep -Milliseconds 500
+    }
+    Write-Host "  hook $Hook reached"
+    return $true
 }
 
 function Wait-SmokeLoaded {
@@ -122,7 +145,12 @@ function Invoke-SmokeHarness {
     $hopperItem = Get-SmokeProtocolId -Kind item -Id 'minecraft:hopper'
     $displayType = Get-SmokeProtocolId -Kind entity -Id 'minecraft:block_display'
 
-    $message = '{"text":"Harness ","extra":[{"text":"[Run]","clickEvent":{"action":"run_command","value":"/cqtest"},"hoverEvent":{"action":"show_text","contents":"Hover text"}}]}'
+    $events = if ($versionSettings.Nbt1215) {
+        '"click_event":{"action":"run_command","command":"/cqtest"},"hover_event":{"action":"show_text","value":"Hover text"}'
+    } else {
+        '"clickEvent":{"action":"run_command","value":"/cqtest"},"hoverEvent":{"action":"show_text","contents":"Hover text"}'
+    }
+    $message = "{`"text`":`"Harness `",`"extra`":[{`"text`":`"[Run]`",$events}]}"
     Invoke-SmokeRcon -Command "tellraw $Name $message" -Pattern '^$' | Out-Null
     Wait-JoinBotLog -Pattern 'chat: Harness \[Run\]'
     Wait-JoinBotLog -Pattern 'chat click: run_command /cqtest'
@@ -189,6 +217,20 @@ function Invoke-SmokeJoin {
     }
 }
 
+function Wait-SmokeWorldGeneration {
+    # The biomes and structures made so far may hold no animal nor minecart, above all from 1.21.9 on, whose
+    # servers load no spawn area: more land is generated until one has some.
+    for ($z = 5000; $true; $z += 1000) {
+        if (Test-SmokeHook 'entity-add:world-generation' -Seconds 5) { return }
+        if ($z -gt 14000) { throw "World generation added no entity in the land up to z $z." }
+        $land = "4000 $z 4239 $($z + 239)"
+        Write-Host "  no entity from world generation yet, generating $land"
+        Invoke-SmokeRcon -Command "forceload add $land" -Pattern '^Marked .+ chunks' | Out-Null
+        Wait-SmokeLoaded @("4000 200 $z", "4239 200 $($z + 239)")
+        Invoke-SmokeRcon -Command "forceload remove $land" -Pattern '^Unmarked .+ chunks' | Out-Null
+    }
+}
+
 function Invoke-SmokeWorldHooks {
     # A far area no player is near: generated, loaded, changed, unloaded and loaded again from disk.
     $area = '4000 4000 4095 4095'
@@ -196,7 +238,9 @@ function Invoke-SmokeWorldHooks {
     Invoke-SmokeRcon -Command "forceload add $area" -Pattern '^Marked .+ chunks' | Out-Null
     Wait-SmokeLoaded $areaBlocks
     Wait-SmokeHook 'chunk-load'
-    Wait-SmokeHook 'entity-add:world-generation'
+    Wait-SmokeWorldGeneration
+    # A mountain may reach that height.
+    Invoke-SmokeRcon -Command 'fill 4000 200 4000 4047 208 4031 minecraft:air' -Pattern 'Successfully filled|No blocks were filled' | Out-Null
     Invoke-SmokeRcon -Command 'setblock 4008 200 4008 minecraft:stone' -Pattern 'Changed the block' | Out-Null
     Wait-SmokeHook 'block-change'
 
@@ -213,17 +257,54 @@ function Invoke-SmokeWorldHooks {
     Wait-SmokeHook 'entity-remove:killed'
 
     Invoke-SmokeRcon -Command 'setblock 4016 200 4016 minecraft:dispenser[facing=up]' -Pattern 'Changed the block' | Out-Null
-    Invoke-SmokeRcon -Command 'item replace block 4016 200 4016 container.0 with minecraft:shulker_box' -Pattern '^Replaced a slot' | Out-Null
+    Invoke-SmokeRcon -Command 'item replace block 4016 200 4016 container.0 with minecraft:shulker_box' -Pattern '^Replaced (a|1) slot' | Out-Null
     Invoke-SmokeRcon -Command 'setblock 4017 200 4016 minecraft:redstone_block' -Pattern 'Changed the block' | Out-Null
     Wait-SmokeHook 'block-item-place:no-player'
 
     Invoke-SmokeRcon -Command 'summon minecraft:cow 4020 201 4020 {NoAI:1b,PersistenceRequired:1b}' -Pattern 'Summoned' | Out-Null
-    Invoke-SmokeRcon -Command "forceload remove $area" -Pattern '^Unmarked .+ chunks' | Out-Null
-    Wait-SmokeHook 'chunk-unload'
-    Wait-SmokeHook 'entity-remove:unloaded_to_chunk'
-    Invoke-SmokeRcon -Command "forceload add $area" -Pattern '^Marked .+ chunks' | Out-Null
-    Wait-SmokeLoaded $areaBlocks
-    Wait-SmokeHook 'entity-add:disk'
+    # A hook is logged once, and the chunks around the client that left may have unloaded already: the
+    # log does not say when this area has. The cow only comes from disk once it has, so try again with
+    # more time.
+    for ($attempt = 1; $true; $attempt++) {
+        Invoke-SmokeRcon -Command "forceload remove $area" -Pattern '^Unmarked .+ chunks' | Out-Null
+        Wait-SmokeHook 'chunk-unload'
+        Wait-SmokeHook 'entity-remove:unloaded_to_chunk'
+        Start-Sleep -Seconds (5 * ($attempt - 1))
+        Invoke-SmokeRcon -Command "forceload add $area" -Pattern '^Marked .+ chunks' | Out-Null
+        Wait-SmokeLoaded $areaBlocks
+        if (Test-SmokeHook 'entity-add:disk' -Seconds 5) { break }
+        if ($attempt -eq 4) { throw 'The entities came back from disk without reaching their hook, in 4 attempts.' }
+    }
+}
+
+function Set-SmokePauseWhenEmpty {
+    # server.properties for the next boot; versions before 1.21.2 ignore the setting.
+    param([int]$Seconds)
+    $path = Join-Path $serverDir 'server.properties'
+    $lines = @(Get-Content -LiteralPath $path) -replace '^pause-when-empty-seconds=.*', "pause-when-empty-seconds=$Seconds"
+    Set-Content -LiteralPath $path -Encoding ascii -Value $lines
+}
+
+function Invoke-SmokePausedServer {
+    # An incident over for longer than closeAfterSeconds stays open while the empty server is paused,
+    # and closes once the server runs again: a sprint wakes it without a player, also to load the chunk.
+    Set-SmokeConfig '{"incidents": {"closeAfterSeconds": 1}, "rules": [{"name": "hoppers", "kind": "blocks", "targets": ["minecraft:hopper"], "limit": 2}]}' | Out-Null
+    Invoke-SmokeRcon -Command 'forceload add 4480 4480' -Pattern '^Marked chunk' | Out-Null
+    Invoke-SmokeRcon -Command 'tick sprint 1d' -Pattern 'sprint' | Out-Null
+    Wait-SmokeLoaded @('4480 200 4480')
+    $offset = Get-SmokeLogOffset
+    Invoke-SmokeRcon -Command 'tick sprint stop' | Out-Null
+    Wait-SmokeLog -Offset $offset -Pattern 'Server empty for 1 seconds, pausing' | Out-Null
+    Invoke-SmokeRcon -Command 'fill 4482 200 4482 4484 200 4482 minecraft:hopper' -Pattern 'Successfully filled' | Out-Null
+    Wait-SmokeLog -Offset $offset -Pattern '\[Chunk Limits\] #\d+ hoppers 3/2 at minecraft:overworld \d+ 200 4482, chunk 280 280' | Out-Null
+    Invoke-SmokeRcon -Command 'fill 4482 200 4482 4484 200 4482 minecraft:air' -Pattern 'Successfully filled' | Out-Null
+    $closed = '\[Chunk Limits\] #\d+ hoppers closed at 0/2 in minecraft:overworld chunk 280 280'
+    Start-Sleep -Seconds 4
+    if ((Get-ServerLogText $serverDir).Substring($offset) -match $closed) { throw 'The incident closed while the server was paused.' }
+    Invoke-SmokeRcon -Command 'tick sprint 60' -Pattern 'sprint' | Out-Null
+    Wait-SmokeLog -Offset $offset -Pattern $closed | Out-Null
+    Invoke-SmokeRcon -Command 'forceload remove 4480 4480' -Pattern '^Unmarked chunk' | Out-Null
+    Write-Host '  an incident that was over stayed open while the empty server was paused, and closed once it ran again'
 }
 
 function Invoke-SmokeScenarios {
@@ -237,5 +318,6 @@ function Invoke-SmokeScenarios {
         Invoke-SmokeWorldHooks
         Invoke-SmokeLimits -JavaExe $JavaExe
     } | Out-Null
+    Set-SmokePauseWhenEmpty 1
     Invoke-SmokeBrokenConfig -JavaExe $JavaExe -LaunchArgs $LaunchArgs
 }

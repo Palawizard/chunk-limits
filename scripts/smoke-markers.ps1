@@ -1,7 +1,7 @@
 # Marker scenarios of the production-JAR smoke test (CMD-04), dot-sourced by smoke-scenarios.ps1 with
 # the same variables; Invoke-SmokeLimits runs them after the removal scenarios of smoke-removals.ps1.
-# StaffBot alone gets a box around each of the top 3 hoppers and at 3 cows, each with its data, plus
-# a label; they go after their lifetime of 3 s, then, with a lifetime of 60 s, when a new show
+# StaffBot alone gets a glass box around each of the top 3 hoppers and at 3 cows, plus a label with
+# its text; they go after their lifetime of 3 s, then, with a lifetime of 60 s, when a new show
 # replaces them and on show off. Last,
 # StaffBot sends PlainBot to an incident with execute as: the command node is checked on StaffBot.
 # Works on Windows PowerShell 5.1 and on PowerShell 7.
@@ -29,9 +29,21 @@ function Get-SmokeMarkers {
     })
 }
 
+function ConvertTo-SmokeVarIntHex {
+    param([int]$Value)
+    $hex = ''
+    while ($Value -ge 0x80) {
+        $hex += ($Value -band 0x7f -bor 0x80).ToString('x2')
+        $Value = $Value -shr 7
+    }
+    return $hex + $Value.ToString('x2')
+}
+
 function Wait-SmokeMarkers {
     # Waits for the answer of show, then returns the markers: boxes first, the label last.
-    param([string]$Answer, [int]$Offset, [int]$Box, [int]$Label, [int]$Boxes)
+    param([string]$Answer, [int]$Offset, [int]$Box, [int]$Label, [int]$Boxes, [string]$LabelText)
+    $labelBytes = -join ([System.Text.Encoding]::UTF8.GetBytes($LabelText) | ForEach-Object { $_.ToString('x2') })
+    $glassBytes = ConvertTo-SmokeVarIntHex (Get-SmokeProtocolId -Kind block -Id 'minecraft:glass')
     # The same answer may be earlier in the log: only the part after the offset counts.
     $deadline = (Get-Date).AddSeconds(30)
     while ((Get-JoinBotLog $serverDir 'StaffBot').Substring($Offset) -notmatch [regex]::Escape("chat: [Chunk Limits] $Answer")) {
@@ -45,7 +57,10 @@ function Wait-SmokeMarkers {
     }
     $text = (Get-JoinBotLog $serverDir 'StaffBot').Substring($Offset)
     foreach ($marker in @($gotBoxes) + @($gotLabels)) {
-        if ($text -notmatch "(?m)entity data $($marker.Id)\r?$") { throw "StaffBot got no data for marker $($marker.Id)." }
+        if ($text -notmatch "(?m)entity data $($marker.Id) ([0-9a-f]+)\r?$") { throw "StaffBot got no data for marker $($marker.Id)." }
+        # The box shows glass, by the protocol id of its block state, and the label its text.
+        $want = if ($gotLabels -contains $marker) { $labelBytes } else { $glassBytes }
+        if (-not $matches[1].Contains($want)) { throw "The data of marker $($marker.Id) lacks $want`: $($matches[1])" }
     }
     return @($gotBoxes) + @($gotLabels)
 }
@@ -92,7 +107,7 @@ function Invoke-SmokeMarkers {
     $botOffset = (Get-JoinBotLog $serverDir 'StaffBot').Length
     $plainOffset = (Get-JoinBotLog $serverDir 'PlainBot').Length
     Send-SmokeBotRun -Name 'StaffBot' -Command "chunklimits show $hoppers"
-    $first = Wait-SmokeMarkers -Answer "Showing 3 of 5 hoppers of incident #$hoppers for 3 s [Hide]" -Offset $botOffset -Box $box -Label $label -Boxes 3
+    $first = Wait-SmokeMarkers -Answer "Showing 3 of 5 hoppers of incident #$hoppers for 3 s [Hide]" -Offset $botOffset -Box $box -Label $label -Boxes 3 -LabelText "#$hoppers hoppers 5/2"
     $expected = @(4, 3, 2) | ForEach-Object { "$($x + 2 + $_).5 $(200 + $_).0 $($z + 4).5" }
     $got = @($first | Select-Object -First 3 | ForEach-Object { $_.At })
     if (($got -join ', ') -ne ($expected -join ', ')) { throw "The hopper boxes are at $($got -join ', '), expected the top three at $($expected -join ', ')." }
@@ -110,13 +125,13 @@ function Invoke-SmokeMarkers {
     Set-SmokeConfig (Get-SmokeMarkerRules -Lifetime 60) | Out-Null
     $botOffset = (Get-JoinBotLog $serverDir 'StaffBot').Length
     Send-SmokeBotRun -Name 'StaffBot' -Command "chunklimits show $cows"
-    $cowMarkers = Wait-SmokeMarkers -Answer "Showing 3 of 5 cows of incident #$cows for 60 s [Hide]" -Offset $botOffset -Box $box -Label $label -Boxes 3
+    $cowMarkers = Wait-SmokeMarkers -Answer "Showing 3 of 5 cows of incident #$cows for 60 s [Hide]" -Offset $botOffset -Box $box -Label $label -Boxes 3 -LabelText "#$cows cows 5/2"
     foreach ($marker in $cowMarkers | Select-Object -First 3) {
         if ($cowSpots -notcontains $marker.At) { throw "A cow box is at $($marker.At), not at a cow ($($cowSpots -join ', '))." }
     }
     $botOffset = (Get-JoinBotLog $serverDir 'StaffBot').Length
     Send-SmokeBotRun -Name 'StaffBot' -Command "chunklimits show $hoppers"
-    $second = Wait-SmokeMarkers -Answer "Showing 3 of 5 hoppers of incident #$hoppers for 60 s [Hide]" -Offset $botOffset -Box $box -Label $label -Boxes 3
+    $second = Wait-SmokeMarkers -Answer "Showing 3 of 5 hoppers of incident #$hoppers for 60 s [Hide]" -Offset $botOffset -Box $box -Label $label -Boxes 3 -LabelText "#$hoppers hoppers 5/2"
     Wait-SmokeMarkersRemoved -Markers $cowMarkers -Offset $botOffset -Seconds 2
     $botOffset = (Get-JoinBotLog $serverDir 'StaffBot').Length
     Send-SmokeBotRun -Name 'StaffBot' -Command 'chunklimits show off'

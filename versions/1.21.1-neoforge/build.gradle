@@ -4,17 +4,4 @@ plugins {
 }
 
 apply from: '../shared/band.gradle'
-
-repositories {
-    mavenCentral()
-}
-
-neoForge {
-    version = project.neo_version
-
-    mods {
-        chunklimits {
-            sourceSet sourceSets.main
-        }
-    }
-}
+apply from: '../shared-neoforge/neoforge.gradle'

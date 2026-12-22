@@ -1,13 +1,14 @@
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 
 /**
  * The world changes the smoke test checks on the client side, each turned into one log line:
  * entities added, given their data and removed, block updates, and inventory slot updates. Layouts
- * are those of the 1.20.1 and 1.21.1 packets, which only differ in how an item is written
+ * are the same from 1.20.1 to 26.3 for what is read here, but for how an item is written
  * ({@link JoinBotProfile#itemHasNbt}) ({@code ClientboundAddEntityPacket},
  * {@code ClientboundSetEntityDataPacket}, {@code ClientboundRemoveEntitiesPacket},
  * {@code ClientboundBlockUpdatePacket}, {@code ClientboundSectionBlocksUpdatePacket},
@@ -16,6 +17,8 @@ import java.util.Locale;
  * already in memory, so a line can stop reading before its end.
  */
 final class JoinBotWorld {
+    private static final int MAX_DATA_BYTES = 256;
+
     private JoinBotWorld() {}
 
     static String addEntity(DataInputStream packet) throws IOException {
@@ -29,9 +32,10 @@ final class JoinBotWorld {
         return String.format(Locale.ROOT, "entity add %d type %d at %.1f %.1f %.1f", id, type, x, y, z);
     }
 
-    /** The data values themselves are not decoded: their layout depends on each value's type. */
+    /** The data values are not decoded, as their layout depends on each value's type: their first bytes, in hex. */
     static String entityData(DataInputStream packet) throws IOException {
-        return "entity data " + JoinBot.readVarInt(packet);
+        int id = JoinBot.readVarInt(packet);
+        return "entity data " + id + " " + HexFormat.of().formatHex(packet.readNBytes(MAX_DATA_BYTES));
     }
 
     static String removeEntities(DataInputStream packet) throws IOException {
@@ -122,7 +126,7 @@ final class JoinBotWorld {
             }
             int id = JoinBot.readVarInt(packet);
             int count = packet.readByte();
-            JoinBotText.skipItemNbt(packet);
+            JoinBotText.skipItemNbt(packet, profile.itemNbtHasName());
             return new Item(id, count, true);
         }
         int count = JoinBot.readVarInt(packet);

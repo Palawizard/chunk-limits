@@ -1,0 +1,19 @@
+// Applied after versions/shared/band.gradle by the Forge bands that build with ForgeGradle 7. Forge
+// runs with the Mojang names there, so the release JAR is the compiled one.
+
+repositories {
+    minecraft.mavenizer(it)
+    maven fg.forgeMaven
+    maven fg.minecraftLibsMaven
+    mavenCentral()
+}
+
+dependencies {
+    implementation minecraft.dependency("net.minecraftforge:forge:${project.minecraft_version}-${project.forge_version}")
+}
+
+tasks.named('jar', Jar) {
+    manifest {
+        attributes('MixinConfigs': 'chunklimits.mixins.json')
+    }
+}

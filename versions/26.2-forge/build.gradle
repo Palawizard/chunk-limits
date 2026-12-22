@@ -1,0 +1,7 @@
+plugins {
+    id 'java-library'
+    id 'net.minecraftforge.gradle' version '7.0.40'
+}
+
+apply from: '../shared/band.gradle'
+apply from: '../shared-forge/forge7.gradle'

@@ -1,8 +1,8 @@
 package fr.palawi.chunklimits.testmod.fabric.mixin;
 
 import com.mojang.brigadier.CommandDispatcher;
+import fr.palawi.chunklimits.testmod.CqFakePlayer;
 import fr.palawi.chunklimits.testmod.CqTestCommands;
-import fr.palawi.chunklimits.testmod.fabric.CqFakePlayer;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
