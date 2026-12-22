@@ -194,7 +194,14 @@ function Invoke-Rcon {
     $rcon = Open-RconConnection -Port $Port -Password $Password -Retries $Retries
     try {
         Send-RconRequest -Stream $rcon.Stream -RequestId 2 -Type 2 -Body $Command
-        $answer = (Read-RconReply -Stream $rcon.Stream).Body.Trim()
+        # Forge 26.x sends nothing for a command without output. After half a second, a request of a type
+        # the server does not know follows, on its own as the server drops the second of two packets it
+        # reads at once: its answer comes first only when the command had none.
+        if (-not $rcon.Client.Client.Poll(500000, [System.Net.Sockets.SelectMode]::SelectRead)) {
+            Send-RconRequest -Stream $rcon.Stream -RequestId 3 -Type 99 -Body ''
+        }
+        $reply = Read-RconReply -Stream $rcon.Stream
+        $answer = if ($reply.Id -eq 3) { '' } else { $reply.Body.Trim() }
         Write-Host "  rcon> $Command -> $answer"
         return $answer
     } catch {

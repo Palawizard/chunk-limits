@@ -200,6 +200,24 @@ function Invoke-SmokeJoin {
     }
 }
 
+function Wait-SmokeWorldGeneration {
+    # The biomes and structures made so far may hold no animal nor minecart, above all from 1.21.9 on, whose
+    # servers load no spawn area: more land is generated until one has some.
+    for ($z = 5000; $true; $z += 1000) {
+        try {
+            Wait-SmokeHook 'entity-add:world-generation' -Seconds 5
+            return
+        } catch {
+            if ($z -gt 14000) { throw }
+        }
+        $land = "4000 $z 4239 $($z + 239)"
+        Write-Host "  no entity from world generation yet, generating $land"
+        Invoke-SmokeRcon -Command "forceload add $land" -Pattern '^Marked .+ chunks' | Out-Null
+        Wait-SmokeLoaded @("4000 200 $z", "4239 200 $($z + 239)")
+        Invoke-SmokeRcon -Command "forceload remove $land" -Pattern '^Unmarked .+ chunks' | Out-Null
+    }
+}
+
 function Invoke-SmokeWorldHooks {
     # A far area no player is near: generated, loaded, changed, unloaded and loaded again from disk.
     $area = '4000 4000 4095 4095'
@@ -207,7 +225,7 @@ function Invoke-SmokeWorldHooks {
     Invoke-SmokeRcon -Command "forceload add $area" -Pattern '^Marked .+ chunks' | Out-Null
     Wait-SmokeLoaded $areaBlocks
     Wait-SmokeHook 'chunk-load'
-    Wait-SmokeHook 'entity-add:world-generation'
+    Wait-SmokeWorldGeneration
     Invoke-SmokeRcon -Command 'setblock 4008 200 4008 minecraft:stone' -Pattern 'Changed the block' | Out-Null
     Wait-SmokeHook 'block-change'
 

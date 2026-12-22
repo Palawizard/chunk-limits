@@ -17,7 +17,8 @@ function Get-ErrorMessage {
 
 # Fake RCON server run in a background runspace. It answers the login and the command with
 # 'pong' and counts connections and commands. 'drop-first' closes the first connection before
-# the login answer; 'drop-after-command' reads the command and closes without answering.
+# the login answer; 'drop-after-command' reads the command and closes without answering; 'no-answer'
+# only answers the packet after the command, and 'slow' answers the command after a second.
 $fakeRconServer = {
     param($Listener, $Mode, $Stats)
     function Read-Exact($Stream, $Count) {
@@ -58,6 +59,12 @@ $fakeRconServer = {
             if ($null -eq $commandId) { continue }
             $Stats.Commands++
             if ($Mode -eq 'drop-after-command') { continue }
+            if ($Mode -eq 'slow') { Start-Sleep -Seconds 1 }
+            if ($Mode -eq 'no-answer') {
+                $nextId = Read-Packet $stream
+                if ($null -ne $nextId) { Write-Packet $stream $nextId 'Unknown request 63' }
+                continue
+            }
             Write-Packet $stream $commandId 'pong'
         } finally { $client.Close() }
     }
@@ -123,6 +130,12 @@ try {
 
     $result = Test-FakeRcon -Mode 'drop-after-command' -Retries 3
     Assert-That (($result.Error -like "RCON 'ping'*failed*") -and ($result.Connections -eq 1) -and ($result.Commands -eq 1)) 'Invoke-Rcon never sends a command twice'
+
+    $result = Test-FakeRcon -Mode 'no-answer' -Retries 0
+    Assert-That (($null -eq $result.Error) -and ($result.Answer -eq '') -and ($result.Commands -eq 1)) 'Invoke-Rcon reads a command the server does not answer as empty'
+
+    $result = Test-FakeRcon -Mode 'slow' -Retries 0
+    Assert-That (($result.Answer -eq 'pong') -and ($result.Commands -eq 1)) 'Invoke-Rcon waits for a slow answer'
 
     # Lines of a real smoke boot (NeoForge 1.21.1, 2026-12-08): the mod's loaded line, the
     # offline mode warnings, the join and the RCON stop up to the save. Each case breaks one part.
