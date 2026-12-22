@@ -1,5 +1,6 @@
 package fr.palawi.chunklimits.mc;
 
+import fr.palawi.chunklimits.mixin.AbstractHorseAccessor;
 import fr.palawi.chunklimits.mixin.FallingBlockEntityAccessor;
 import fr.palawi.chunklimits.mixin.ItemFrameInvoker;
 import fr.palawi.chunklimits.mixin.LivingEntityInvoker;
@@ -132,7 +133,7 @@ final class EntityDrops {
             dropInventory(living, carrier.getInventory());
         }
         if (living instanceof AbstractHorse horse) {
-            dropInventory(living, horse.getInventory());
+            dropInventory(living, ((AbstractHorseAccessor) horse).chunklimits$inventory());
         }
         if (living instanceof Mob mob) {
             dropPreservedEquipment(mob);

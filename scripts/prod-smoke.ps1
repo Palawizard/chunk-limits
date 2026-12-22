@@ -283,7 +283,8 @@ if (-not $installed) {
 Write-ServerConfig
 Reset-ServerState -ModJar $modJar -TestModJar $testModJar
 if ($Loader -eq 'fabric') {
-    $launchArgs = @('-Xmx2G', '-jar', 'fabric-server-launch.jar', 'nogui')
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'smoke-log4j2.xml') -Destination $serverDir
+    $launchArgs = @('-Xmx2G', '-Dlog4j.configurationFile=smoke-log4j2.xml', '-jar', 'fabric-server-launch.jar', 'nogui')
 } else {
     $launchArgs = Get-InstallerLaunchArgs
 }

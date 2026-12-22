@@ -1,0 +1,43 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "fr.palawi.chunklimits.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "AbstractHorseAccessor",
+    "AllayMixin",
+    "BedItemMixin",
+    "BlockItemMixin",
+    "CarvedPumpkinBlockMixin",
+    "CommandExecutionMixin",
+    "CommandsMixin",
+    "DoubleHighBlockItemMixin",
+    "EntityMixin",
+    "EntitySectionCallbackMixin",
+    "EntityTypeMixin",
+    "FallingBlockEntityAccessor",
+    "ItemFrameInvoker",
+    "LevelChunkMixin",
+    "LightningConversionMixin",
+    "LivingEntityInvoker",
+    "MinecraftServerMixin",
+    "MobEquipmentInvoker",
+    "MobMixin",
+    "MushroomCowMixin",
+    "PersistentEntitySectionManagerAccessor",
+    "PersistentEntitySectionManagerMixin",
+    "RaidMixin",
+    "ReloadableServerResourcesMixin",
+    "ServerLevelAccessor",
+    "ServerLevelMixin",
+    "SpawnEggItemMixin",
+    "TadpoleMixin",
+    "TrialSpawnerMixin",
+    "VehicleEntityInvoker",
+    "WanderingTraderSpawnerMixin",
+    "WitherSkullBlockMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
