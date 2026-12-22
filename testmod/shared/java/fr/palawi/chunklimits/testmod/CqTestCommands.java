@@ -67,7 +67,9 @@ import net.minecraft.world.phys.Vec3;
  *   <li>{@code framemap <frame>} puts a new map of the place in that item frame, and {@code mapmarkers}
  *       answers how many markers all these maps show, which is one for each still in its frame;
  *   <li>{@code raid <pos>} has a pillager join a raid at that position as the waves do, on a later
- *       task of the server: what a command adds is always let through.
+ *       task of the server: what a command adds is always let through;
+ *   <li>{@code asfake <command>} runs a command as a fake player without op, and answers its result or
+ *       that the player may not run it.
  * </ul>
  *
  * <p>An item named {@value #THROWING_ITEM} throws as it is dropped, as the loot of a broken modded
@@ -128,7 +130,24 @@ public final class CqTestCommands {
                 .then(Commands.literal("mapmarkers").executes(CqTestCommands::mapMarkers))
                 .then(Commands.literal("raid")
                         .then(Commands.argument("pos", BlockPosArgument.blockPos())
-                                .executes(CqTestCommands::raid))));
+                                .executes(CqTestCommands::raid)))
+                .then(Commands.literal("asfake")
+                        .then(Commands.argument("command", StringArgumentType.greedyString())
+                                .executes(context -> asFake(context, fakePlayer)))));
+    }
+
+    private static int asFake(
+            CommandContext<CommandSourceStack> context, Function<ServerLevel, ? extends ServerPlayer> fakePlayer) {
+        CommandSourceStack source = context.getSource();
+        CommandSourceStack fake =
+                fakePlayer.apply(source.getLevel()).createCommandSourceStack().withSuppressedOutput();
+        String command = StringArgumentType.getString(context, "command");
+        try {
+            int result = source.getServer().getCommands().getDispatcher().execute(command, fake);
+            return answer(context, "asfake " + result);
+        } catch (CommandSyntaxException e) {
+            return answer(context, "asfake refused");
+        }
     }
 
     private static int frameMap(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {

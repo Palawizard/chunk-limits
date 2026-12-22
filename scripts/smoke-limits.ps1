@@ -23,7 +23,8 @@
 # Boot 2, Invoke-SmokeBrokenConfig: a config file with an error: status says the defaults are in
 # use, reload keeps them and status then says so too, and the file is left as it was; then a
 # config with unknown ids and tags, which reload and status name, and a datapack reload that
-# defines one of the tags, which leaves the list until the pack is disabled.
+# defines one of the tags, which leaves the list until the pack is disabled. On Fabric, this boot
+# has the permission API of the permission mods.
 # Works on Windows PowerShell 5.1 and on PowerShell 7.
 
 $smokeRules = @'
@@ -213,6 +214,7 @@ function Invoke-SmokeStarterRules {
     if ((Get-JoinBotLog $serverDir 'PlainBot') -match 'Chunk Limits') { throw 'PlainBot, without op, got an alert line.' }
     Send-SmokeBotRun -Name 'PlainBot' -Command "chunklimits tp $id"
     Wait-JoinBotLog -Name 'PlainBot' -Pattern 'chat: .*command\.unknown'
+    Invoke-SmokeRcon -Command 'cqtest asfake chunklimits status' -Pattern '^asfake refused$' | Out-Null
     Write-Host '  a starter rule alerted StaffBot with its buttons, and PlainBot got no alert and no tp'
 
     Send-SmokeBotRun -Name 'StaffBot' -Command "chunklimits tp $id"
@@ -446,12 +448,28 @@ function Invoke-SmokeLimits {
     }
 }
 
+function Add-SmokePermissionMod {
+    # Fabric has no permission API of its own: the first boot runs on op levels, and this one with
+    # the API the permission mods bring. The test mod then gives chunklimits.command.status to all.
+    $jars = @(Get-ChildItem -LiteralPath (Join-Path (Get-BandDirectory $loaderConfig) 'build/testmod/permissions') -Filter '*.jar' -File)
+    if ($jars.Count -eq 0) { throw 'The band built no permission API JAR (build/testmod/permissions).' }
+    foreach ($jar in $jars) { Copy-Item -LiteralPath $jar.FullName -Destination (Join-Path $serverDir 'mods') }
+}
+
+function Invoke-SmokePermissionMod {
+    # A fake player without op runs the command of the node it was given, and no other.
+    Invoke-SmokeRcon -Command 'cqtest asfake chunklimits status' -Pattern '^asfake 1$' | Out-Null
+    Invoke-SmokeRcon -Command 'cqtest asfake chunklimits list' -Pattern '^asfake refused$' | Out-Null
+    Write-Host '  with the permission API, a player without op ran the command it was given and was refused another'
+}
+
 function Invoke-SmokeBrokenConfig {
     param([string]$JavaExe, [string[]]$LaunchArgs)
     $broken = '{"rules": 3}'
     # A block id in an entity rule and the reverse match nothing either; the two real tags must not be named.
     $typos = '{"rules": [{"name": "hoppers", "kind": "blocks", "targets": ["minecraft:hoppers", "#minecraft:beds", "minecraft:cow", "#chunklimits_smoke:farm"], "limit": 4}, {"name": "cows", "kind": "entities", "targets": ["#minecraft:cowz", "#minecraft:skeletons"], "limit": 2}]}'
     Write-SmokeConfig $broken
+    if ($Loader -eq 'fabric') { Add-SmokePermissionMod }
     Invoke-Server -JavaExe $JavaExe -LaunchArgs $LaunchArgs -Boot 'boot 2: broken config' -WhileRunning {
         Add-SmokeExpectedError '/ERROR\].*config error, defaults in use'
         Invoke-SmokeRcon -Command 'chunklimits status' -Pattern '^\[Chunk Limits\] Chunk Limits [^,]+, config error, defaults in use: .*rules must be a list of rules' | Out-Null
@@ -462,6 +480,7 @@ function Invoke-SmokeBrokenConfig {
         Invoke-SmokeRcon -Command 'chunklimits status' -Pattern 'defaults in use: .*; last reload failed, config in use kept: .*rules must be a list of rules' | Out-Null
         $after = [System.IO.File]::ReadAllText((Get-SmokeConfigPath))
         if ($after -ne $broken) { throw "The broken config file was changed: $after" }
+        if ($Loader -eq 'fabric') { Invoke-SmokePermissionMod }
         Write-Host '  a broken config file left the defaults in use, said so in status, and reload kept them, said so too and left the file as it was'
 
         $unknown = '4 targets match nothing: hoppers minecraft:hoppers, hoppers minecraft:cow, hoppers #chunklimits_smoke:farm, cows #minecraft:cowz'
