@@ -187,6 +187,7 @@ try {
     Test-OneProblem @{ Log = $bootLog.Replace('All dimensions are saved', 'Saving chunks') } '*did not finish saving*' 'Get-SmokeVerdict fails a boot that did not save the world'
     Test-OneProblem @{ SavedPattern = 'RCON Listener halted' } '*did not finish saving*' 'Get-SmokeVerdict looks for the save line of the Minecraft version'
     Test-OneProblem @{ Log = "$bootLog$stamp [Server thread/ERROR] [minecraft/MinecraftServer]: Exception stopping the server" } '*did not finish saving*' 'Get-SmokeVerdict fails a save that threw'
+    Test-OneProblem @{ Log = "$stamp [IO-Worker-1/ERROR] [minecraft/IOWorker]: Failed to store chunk [3, 4]`n$bootLog" } '*lost a chunk: *Failed to store chunk*' 'Get-SmokeVerdict fails a boot that could not save a chunk'
     # Lines of a real smoke boot (Fabric 26.3, 2026-12-22): the world is saved at the start too.
     $log263 = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'fixtures/fabric-26.3-boot.log') -Raw
     foreach ($minecraft in '26.2', '26.3') {

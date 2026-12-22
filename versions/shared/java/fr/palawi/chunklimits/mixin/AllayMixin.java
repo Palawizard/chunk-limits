@@ -12,11 +12,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class AllayMixin {
     @Inject(method = "duplicateAllay", at = @At("HEAD"))
     private void chunklimits$enterDuplication(CallbackInfo ci) {
-        EntityAdds.TRACKER.enterSpared();
+        if (!((Allay) (Object) this).level().isClientSide()) {
+            EntityAdds.TRACKER.enterSpared();
+        }
     }
 
     @Inject(method = "duplicateAllay", at = @At("RETURN"))
     private void chunklimits$exitDuplication(CallbackInfo ci) {
-        EntityAdds.TRACKER.exitSpared();
+        if (!((Allay) (Object) this).level().isClientSide()) {
+            EntityAdds.TRACKER.exitSpared();
+        }
     }
 }

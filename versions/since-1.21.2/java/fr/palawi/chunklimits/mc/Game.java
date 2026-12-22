@@ -20,9 +20,10 @@ public final class Game {
         return player.hasPermissions(opLevel);
     }
 
-    /** Moves a player to another place, in any level. */
-    static void teleport(ServerPlayer player, ServerLevel level, double x, double y, double z, float yaw, float pitch) {
-        player.teleportTo(level, x, y, z, Set.of(), yaw, pitch, true);
+    /** Moves a player to another place, in any level; false when another mod cancelled it. */
+    static boolean teleport(
+            ServerPlayer player, ServerLevel level, double x, double y, double z, float yaw, float pitch) {
+        return player.teleportTo(level, x, y, z, Set.of(), yaw, pitch, true);
     }
 
     /** The y above the highest motion-blocking block of a column, its chunk loaded first. */

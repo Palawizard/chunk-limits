@@ -84,6 +84,9 @@ function Get-SmokeVerdict {
         $stopping = $Log.LastIndexOf(']: Stopping server')
         $shutdown = if ($stopping -ge 0) { $Log.Substring($stopping) } else { '' }
         if ($shutdown -notmatch $SavedPattern -or $Log -match 'Exception (stopping the server|closing the level)') { $problems.Add('it did not finish saving the world on shutdown.') }
+        # The game logs a chunk it could not save and goes on.
+        $lost = $lines | Where-Object { $_ -match '/(WARN|ERROR)\].*Failed to (save|store) chunk' } | Select-Object -First 1
+        if ($lost) { $problems.Add("it lost a chunk: $($lost.Trim())") }
         # The server saves the world and can exit with code 0 after a crash too.
         $crash = $lines | Where-Object { $_ -match 'Encountered an unexpected exception|crash report has been saved to|unable to save this crash report' } | Select-Object -First 1
         if ($crash) { $problems.Add("the server crashed: $($crash.Trim())") }

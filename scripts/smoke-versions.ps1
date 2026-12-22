@@ -41,6 +41,7 @@ function Get-MinecraftVersionSettings {
     $settings.BlockTagFolder = if ($protocol -ge 767) { 'block' } else { 'blocks' }
     $settings.FunctionFolder = if ($protocol -ge 767) { 'function' } else { 'functions' }
     $settings.BoatPerWood = $protocol -ge 768 # 1.21.2: one entity type per wood
+    $settings.TeleportEventInDimension = $protocol -ge 768 # 1.21.2
     $settings.PauseWhenEmpty = $protocol -ge 768 # 1.21.2: a server without players stops its levels
     $settings.Nbt1215 = $protocol -ge 770 # 1.21.5: equipment and texts as compounds, frames by block_pos
     $settings.DriedGhast = $protocol -ge 771 # 1.21.6
@@ -97,8 +98,8 @@ function Get-SmokeItemNbt {
 }
 
 function Get-SmokeEquipmentNbt {
-    # What an entity wears and holds, by slot (mainhand, offhand, feet, legs, chest, head, from 1.21.5 body and saddle), and its
-    # saddle, with the drop chances given by slot. Before 1.21.5: two lists of items, two lists of
+    # What an entity wears and holds, by slot (mainhand, offhand, feet, legs, chest, head, and from
+    # 1.21.5 body and saddle), and its saddle, with the drop chances given by slot. Before 1.21.5: two lists of items, two lists of
     # chances (0 for a slot without one), and the saddle as an item for a horse, as a flag for a
     # strider, kept whatever the chances.
     param([hashtable]$Settings, [hashtable]$Items = @{}, [hashtable]$Chances = @{}, [ValidateSet('', 'horse', 'strider')][string]$Saddle)
