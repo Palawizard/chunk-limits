@@ -1,0 +1,2 @@
+# Files of an older layer that this version drops: a sheared mooshroom now goes through convertTo.
+fr/palawi/chunklimits/mixin/MushroomCowMixin.java
