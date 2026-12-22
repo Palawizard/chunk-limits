@@ -18,11 +18,15 @@ def reached = { String mc -> compare(mc, project.minecraft_version) <= 0 }
 
 /** The folders of this band under a root (versions or testmod), from the first to the last to win. */
 def layers = { File root ->
-    // A folder with a typo in its name would be left out of every band without a word.
+    // A folder with a typo in its name, or for a version no band has, would be left out of every band
+    // without a word.
     def loader = '-(forge|neoforge|fabric)'
-    def version = '[0-9]+(\\.[0-9]+)+'
+    def bands = new groovy.json.JsonSlurper().parse(rootProject.file('../version-matrix.json')).bands
+    def patches = bands*.loaders*.values().flatten().collectMany { (it.patches ?: [:]).keySet() }
+    def any = { Collection<String> versions -> "(${versions.toUnique()*.replace('.', '\\.').join('|')})" }
+    def changed = any(bands*.compileTarget + patches)
     def unknown = root.listFiles().findAll { it.directory && !it.name.startsWith('.') }*.name
-            .findAll { !(it ==~ /shared($loader)?|since-$version($loader)?|$version$loader|join-bot|build|bin/) }
+            .findAll { !(it ==~ /shared($loader)?|since-${changed}($loader)?|${any(bands*.compileTarget)}$loader|join-bot|build|bin/) }
     if (unknown) throw new GradleException("${root}: ${unknown.join(', ')} is neither a layer nor a band.")
     def since = root.listFiles().findAll { it.directory && it.name ==~ /since-.+/ }
             .collect { [dir: it, mc: it.name.tokenize('-')[1], loader: it.name.tokenize('-')[2]] }
@@ -99,8 +103,9 @@ ext.testmodResources = generate('testmodResources', testmodRoot, new File(testmo
 
 // The mixin config lists every mixin class of the band, so no class is left out of it.
 def mixinPackage = 'fr/palawi/chunklimits/mixin/'
-// The Mixin of Forge 26.x knows no level above JAVA_21, which reads the newer classes as well.
-def mixinLevel = "JAVA_${Math.min(project.java_release.toInteger(), 21)}"
+// The Mixin of Forge 26.x knows no level above JAVA_21, which reads the newer classes as well, and the one of
+// Forge 1.20.6 none above JAVA_18: its band sets the level.
+def mixinLevel = project.findProperty('mixin_level') ?: "JAVA_${Math.min(project.java_release.toInteger(), 21)}"
 def mixinConfig = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(
         [required: true, minVersion: '0.8', package: 'fr.palawi.chunklimits.mixin', compatibilityLevel: mixinLevel]
                 + (project.hasProperty('mixin_refmap') ? [refmap: project.mixin_refmap] : [:])

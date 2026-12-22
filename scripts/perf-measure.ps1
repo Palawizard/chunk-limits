@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$BandId = '1.21-1.21.4',
+    [string]$BandId = '1.21-1.21.1',
     [ValidateSet('neoforge')]
     [string]$Loader = 'neoforge',
     [int]$WarmupSeconds = 60,

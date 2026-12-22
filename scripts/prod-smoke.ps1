@@ -9,6 +9,12 @@ param(
     [switch]$Fresh,
     # Another Fabric loader than the band's, to check the oldest one its metadata accepts.
     [string]$FabricLoader,
+    # Another patch of the band than the one it compiles against, with the loader version the matrix
+    # gives for it.
+    [string]$Minecraft,
+    # Another loader version, such as the oldest one the metadata accepts, or the one of a patch the
+    # matrix does not have yet.
+    [string]$LoaderVersion,
     [int]$ServerPort = 25566,
     [int]$RconPort = 25576,
     [int]$TimeoutMinutes = 10
@@ -28,19 +34,29 @@ $band = (Get-VersionMatrix).bands | Where-Object { $_.id -eq $BandId } | Select-
 if (-not $band) { throw "Unknown band '$BandId'." }
 $loaderConfig = $band.loaders.$Loader
 if (-not $loaderConfig) { throw "Loader '$Loader' is not defined for band '$BandId'." }
-$versionSettings = Get-MinecraftVersionSettings $band.compileTarget
+if (-not $Minecraft) { $Minecraft = $band.compileTarget }
+$versionSettings = Get-MinecraftVersionSettings $Minecraft
 
 # After the band: the rules of some scenarios depend on its Minecraft version.
 . (Join-Path $PSScriptRoot 'smoke-scenarios.ps1')
 
 $modProps = Get-ModProperties
 $bandProps = Get-BandProperties $loaderConfig
+if ($Minecraft -ne $band.compileTarget -and -not $LoaderVersion) {
+    $LoaderVersion = $loaderConfig.patches.$Minecraft
+    if (-not $LoaderVersion) { throw "The matrix has no $Loader version for Minecraft $Minecraft in band $BandId`: give -LoaderVersion." }
+}
+if ($LoaderVersion) {
+    $bandProps[@{ fabric = 'fabric_loader_version'; forge = 'forge_version'; neoforge = 'neo_version' }[$Loader]] = $LoaderVersion
+}
 if ($FabricLoader) { $bandProps['fabric_loader_version'] = $FabricLoader }
+$label = if ($Minecraft -eq $band.compileTarget) { "$BandId/$Loader" } else { "$BandId/$Loader on $Minecraft" }
 $modId = $modProps['mod_id']
 $expectedLine = "[$modId] loaded on $Loader, band $BandId"
 $rconPassword = "$modId-smoke"
 $cacheRoot = Join-Path $ProjectRoot 'build/prod-smoke'
-$serverDir = Join-Path $cacheRoot "$BandId-$Loader"
+$serverDir = Join-Path $cacheRoot $(if ($Minecraft -eq $band.compileTarget) { "$BandId-$Loader" } else { "$BandId-$Loader-$Minecraft" })
+$script:stops = 'the server stopped cleanly each time'
 $installedMarker = Join-Path $serverDir '.installed'
 
 function Get-File {
@@ -72,7 +88,7 @@ function Install-FabricServer {
     $installers = Invoke-RestMethod -Uri 'https://meta.fabricmc.net/v2/versions/installer' -TimeoutSec 120
     $installer = ($installers | Where-Object { $_.stable } | Select-Object -First 1).version
     $loaderVersion = $bandProps['fabric_loader_version']
-    $url = "https://meta.fabricmc.net/v2/versions/loader/$($band.compileTarget)/$loaderVersion/$installer/server/jar"
+    $url = "https://meta.fabricmc.net/v2/versions/loader/$Minecraft/$loaderVersion/$installer/server/jar"
     Get-File -Url $url -Destination (Join-Path $serverDir 'fabric-server-launch.jar')
 }
 
@@ -80,7 +96,7 @@ function Install-InstallerServer {
     param([string]$Url, [string]$JavaExe)
     $installer = Join-Path $cacheRoot "_installers/$(Split-Path -Leaf $Url)"
     Get-File -Url $Url -Destination $installer
-    Write-Host "  installServer ($BandId/$Loader)"
+    Write-Host "  installServer ($label)"
     $log = Join-Path $serverDir 'install.log'
     # The installer writes its own log next to the current directory, so run it from the server folder.
     Push-Location -LiteralPath $serverDir
@@ -165,7 +181,7 @@ function Invoke-Server {
     # The log of the previous boot would show its 'Done' line, and its checks, before this server starts.
     Remove-Item -LiteralPath (Join-Path $serverDir 'logs/latest.log') -Force -ErrorAction SilentlyContinue
 
-    Write-Host "Starting the $BandId/$Loader dedicated server with the release JAR ($Boot)"
+    Write-Host "Starting the $label dedicated server with the release JAR ($Boot)"
     $startArgs = @{
         FilePath               = $JavaExe
         ArgumentList           = $LaunchArgs
@@ -188,6 +204,7 @@ function Invoke-Server {
     $scenarioError = $null
     $killed = $false
     $killError = $null
+    $forgeHang = $false
     $script:serverProcess = $process
     $script:expectedErrors = New-Object System.Collections.Generic.List[string]
     try {
@@ -216,6 +233,18 @@ function Invoke-Server {
     } finally {
         if (-not $process.HasExited) {
             $killed = $true
+            if ($stopSent) {
+                # What keeps a server that was told to stop from exiting; no dump is no reason to fail.
+                $jcmd = Join-Path (Split-Path -Parent $JavaExe) 'jcmd'
+                try { $threadDump = (Invoke-NativeCapture -FilePath $jcmd -Arguments @("$($process.Id)", 'Thread.print', '-l')).Output }
+                catch { $threadDump = "no thread dump: $($_.Exception.Message)" }
+                # The last Forge for 1.21 (51.0.33) and for 1.21.9 (59.0.5) sometimes leave their config watcher
+                # running, without any mod too: the server saved the world but never exits. Forge fixed it for
+                # 1.21.1 in 52.0.30 (its issue 10215).
+                $forgeHang = $Loader -eq 'forge' -and $Minecraft -in '1.21', '1.21.9' -and (Test-ForgeWatcherHang $threadDump)
+                if ($forgeHang) { Write-Host '  only the config watcher of Forge keeps the server running, a bug of this Forge version' }
+                else { Write-Host $threadDump }
+            }
             Write-Host '  server still running, killing it'
             try { $process.Kill($true) }
             catch {
@@ -237,6 +266,7 @@ function Invoke-Server {
     }
     $exitCode = $null
     if ($process.HasExited) { $exitCode = $process.ExitCode }
+    if ($forgeHang) { $killed = $false; $exitCode = 0; $script:stops = 'the server saved the world but had to be killed at least once (see above)' }
     $verdict = Get-SmokeVerdict -Log $log -ModId $modId -ExpectedLine $expectedLine -Started $started `
         -StopSent $stopSent -Killed $killed -ExitCode $exitCode -LastRconError $lastRconError `
         -TimeoutMinutes $TimeoutMinutes -StdoutPath $stdout -StderrPath $stderr -ExpectedModError $script:expectedErrors.ToArray() `
@@ -244,7 +274,7 @@ function Invoke-Server {
     foreach ($problem in $verdict.Problems) { $problems.Add($problem) }
     if ($problems.Count -gt 0) {
         $nl = [Environment]::NewLine
-        throw "$BandId/$Loader, $Boot`:$nl- $($problems -join "$nl- ")$($nl)Server files: $serverDir"
+        throw "$label, $Boot`:$nl- $($problems -join "$nl- ")$($nl)Server files: $serverDir"
     }
     Write-Host "  log: $($verdict.LoadedLine.Trim())"
     return $log
@@ -262,8 +292,8 @@ $modJar = Get-ModJar
 $testModJar = Get-TestModJar
 
 $installKey = switch ($Loader) {
-    'fabric' { "fabric $($band.compileTarget) $($bandProps['fabric_loader_version'])" }
-    'forge' { "forge $($band.compileTarget)-$($bandProps['forge_version'])" }
+    'fabric' { "fabric $Minecraft $($bandProps['fabric_loader_version'])" }
+    'forge' { "forge $Minecraft-$($bandProps['forge_version'])" }
     'neoforge' { "neoforge $($bandProps['neo_version'])" }
 }
 $installed = if (Test-Path -LiteralPath $installedMarker) { (Get-Content -LiteralPath $installedMarker -Raw).Trim() } else { '' }
@@ -277,7 +307,7 @@ if (-not $installed) {
     switch ($Loader) {
         'fabric' { Install-FabricServer }
         'forge' {
-            $version = "$($band.compileTarget)-$($bandProps['forge_version'])"
+            $version = "$Minecraft-$($bandProps['forge_version'])"
             Install-InstallerServer -JavaExe $javaExe -Url "https://maven.minecraftforge.net/net/minecraftforge/forge/$version/forge-$version-installer.jar"
         }
         'neoforge' {
@@ -297,4 +327,4 @@ if ($Loader -eq 'fabric') {
     $launchArgs = Get-InstallerLaunchArgs
 }
 Invoke-SmokeScenarios -JavaExe $javaExe -LaunchArgs $launchArgs
-Write-Host "$BandId/$Loader OK: the release JAR loaded on a real dedicated server, every scenario passed, and the server stopped cleanly each time." -ForegroundColor Green
+Write-Host "$label OK: the release JAR loaded on a real dedicated server, every scenario passed, and $script:stops." -ForegroundColor Green

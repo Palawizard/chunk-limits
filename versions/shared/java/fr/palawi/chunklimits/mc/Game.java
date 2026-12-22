@@ -5,7 +5,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameRules;
-import net.minecraft.world.level.levelgen.Heightmap;
 
 /** Calls whose signature changes between Minecraft versions; one copy per version that changes one. */
 public final class Game {
@@ -25,12 +24,6 @@ public final class Game {
         player.teleportTo(level, x, y, z, yaw, pitch);
         // The game does not say that a change of dimension was cancelled.
         return player.level() == level;
-    }
-
-    /** The y above the highest motion-blocking block of a column, its chunk loaded first. */
-    static int surface(ServerLevel level, int x, int z) {
-        level.getChunk(x >> 4, z >> 4);
-        return level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
     }
 
     /** The game always runs: {@code /tick freeze} came with 1.20.3. */

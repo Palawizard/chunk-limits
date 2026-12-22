@@ -85,6 +85,7 @@ function Invoke-SmokeMarkers {
     Invoke-SmokeRcon -Command "forceload add $x $z" -Pattern '^Marked chunk' | Out-Null
     Wait-SmokeLoaded @("$x 200 $z")
     Clear-SmokeWildEntities -X $x -Z $z
+    Clear-SmokeWildHoppers -X $x -Z $z
     Set-SmokeConfig (Get-SmokeMarkerRules -Lifetime 3) | Out-Null
     $offset = Get-SmokeLogOffset
     Invoke-SmokeRcon -Command "fill $x 199 $z $($x + 15) 199 $($z + 15) minecraft:stone" -Pattern 'Successfully filled|No blocks were filled' | Out-Null

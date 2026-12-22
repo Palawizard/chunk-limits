@@ -79,6 +79,7 @@ function Invoke-SmokeRemovals {
     Invoke-SmokeRcon -Command "fill $($from[0]) 200 $($from[1]) $($to[0]) 210 $($to[1]) minecraft:air" -Pattern 'Successfully filled|No blocks were filled' | Out-Null
     Invoke-SmokeRcon -Command "kill @e[type=!minecraft:player,x=$($from[0]),y=190,z=$($from[1]),dx=24,dy=40,dz=24]" | Out-Null
     Clear-SmokeWildEntities -X $x0 -Z $z0 -Around -Types 'minecraft:cow', 'minecraft:chest_minecart', 'minecraft:zombie'
+    Clear-SmokeWildHoppers -X $x0 -Z $z0
     Set-SmokeConfig (Get-SmokeRemovalRules -Remove $false) | Out-Null
 
     # 32 hoppers and 32 glass blocks on the ground, far from the 8 of each placed one block higher,

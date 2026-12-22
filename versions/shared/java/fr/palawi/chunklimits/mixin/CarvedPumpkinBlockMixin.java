@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** A built iron golem or snow golem: its blocks are used up. */
+/** A built iron golem, snow golem or copper golem: its blocks are used up. */
 @Mixin(CarvedPumpkinBlock.class)
 abstract class CarvedPumpkinBlockMixin {
     @Inject(method = "spawnGolemInWorld", at = @At("HEAD"))

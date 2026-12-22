@@ -95,6 +95,23 @@ function Assert-SmokeHolds {
     if ($answer -notmatch "Found $Count matching item") { throw "$Name does not hold $Count $Item`: $answer" }
 }
 
+function Wait-SmokeBotLine {
+    # What the server sent reaches the log of the client a little after the server's own answers.
+    param([int]$Offset, [string]$Pattern, [string]$Otherwise)
+    $deadline = (Get-Date).AddSeconds(15)
+    while ((Get-JoinBotLog $serverDir 'PlainBot').Substring($Offset) -notmatch $Pattern) {
+        if ((Get-Date) -gt $deadline) { throw $Otherwise }
+        Start-Sleep -Milliseconds 250
+    }
+}
+
+function New-SmokeCowFunction {
+    # For Invoke-SmokeDenials, but before any client joins: Forge for 1.20.6 can drop a player when the
+    # game's reload sends the recipes to two of them at once (Ingredient.getItems is not thread safe).
+    New-SmokeDatapack -Name 'chunklimits_functions' -File "$($versionSettings.FunctionFolder)/cow.mcfunction" `
+        -Text 'summon minecraft:cow 4194.5 200 4003.5 {NoAI:1b,Tags:["cq_function"]}'
+}
+
 function Invoke-SmokeDenials {
     # Chunk 262 250, loaded by the two clients standing in it.
     $x0 = 4192
@@ -108,6 +125,7 @@ function Invoke-SmokeDenials {
     Invoke-SmokeRcon -Command "kill @e[type=!minecraft:player,x=$x0,y=190,z=$z0,dx=16,dy=40,dz=16]" | Out-Null
     Clear-SmokeWildEntities -X $x0 -Z $z0 -Around -Types 'minecraft:cow', 'minecraft:frog', 'minecraft:witch', 'minecraft:iron_golem', 'minecraft:cod', 'minecraft:drowned',
         'minecraft:zombified_piglin', 'minecraft:pillager'
+    Clear-SmokeWildHoppers -X $x0 -Z $z0
     Set-SmokeConfig $denyRules | Out-Null
 
     $offset = Get-SmokeLogOffset
@@ -119,11 +137,10 @@ function Invoke-SmokeDenials {
     Send-SmokeBotUse -Name 'PlainBot' -X 4200 -Y 199 -Z 4010
     Wait-SmokeLog -Offset $offset -Pattern "Refused 1 hoppers in $chunk" | Out-Null
     Wait-JoinBotLog -Name 'PlainBot' -Pattern 'actionbar: block\.minecraft\.hopper limit reached in this chunk \(2\)'
-    $plainLog = (Get-JoinBotLog $serverDir 'PlainBot').Substring($plainOffset)
-    if ($plainLog -notmatch 'block 4200 200 4010 state 0\b') { throw 'PlainBot was not told the refused hopper is air.' }
+    Wait-SmokeBotLine -Offset $plainOffset -Pattern 'block 4200 200 4010 state 0\b' -Otherwise 'PlainBot was not told the refused hopper is air.'
     # Slot 36 is the first hotbar slot, the hand: the client used up its hopper, the server gives it back.
     $hopperItem = Get-SmokeProtocolId -Kind item -Id 'minecraft:hopper'
-    if ($plainLog -notmatch "content container 0 state \d+ slots \d+ items( \S+)* 36:$hopperItem\*1(\s|$)") { throw 'PlainBot was not sent its inventory again with the hopper in its hand after the refusal.' }
+    Wait-SmokeBotLine -Offset $plainOffset -Pattern "content container 0 state \d+ slots \d+ items( \S+)* 36:$hopperItem\*1(\s|$)" -Otherwise 'PlainBot was not sent its inventory again with the hopper in its hand after the refusal.'
     Assert-SmokeBlock -X 4200 -Y 200 -Z 4010 -Block 'minecraft:air'
     Assert-SmokeHolds -Name 'PlainBot' -Item 'minecraft:hopper' -Count 1
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'hoppers' -Count 2
@@ -135,9 +152,8 @@ function Invoke-SmokeDenials {
     Wait-SmokeLog -Offset $offset -Pattern "Refused 1 doors in $chunk" | Out-Null
     Assert-SmokeBlock -X 4202 -Y 200 -Z 4008 -Block 'minecraft:air'
     Assert-SmokeBlock -X 4202 -Y 201 -Z 4008 -Block 'minecraft:air'
-    $plainLog = (Get-JoinBotLog $serverDir 'PlainBot').Substring($plainOffset)
     foreach ($y in 200, 201) {
-        if ($plainLog -notmatch "block 4202 $y 4008 state 0\b") { throw "PlainBot was not told the refused door is air at y $y." }
+        Wait-SmokeBotLine -Offset $plainOffset -Pattern "block 4202 $y 4008 state 0\b" -Otherwise "PlainBot was not told the refused door is air at y $y."
     }
     Write-Host '  a door, two blocks for a limit of one, was refused on the server and the client'
 
@@ -146,10 +162,9 @@ function Invoke-SmokeDenials {
     Send-SmokeBotUse -Name 'PlainBot' -X 4204 -Y 199 -Z 4010
     Wait-SmokeLog -Offset $offset -Pattern "Refused 1 beds in $chunk" | Out-Null
     Assert-SmokeHolds -Name 'PlainBot' -Item 'minecraft:red_bed' -Count 1
-    $plainLog = (Get-JoinBotLog $serverDir 'PlainBot').Substring($plainOffset)
     foreach ($z in 4010, 4011) {
         Assert-SmokeBlock -X 4204 -Y 200 -Z $z -Block 'minecraft:air'
-        if ($plainLog -notmatch "block 4204 200 $z state 0\b") { throw "PlainBot was not told the refused bed is air at z $z." }
+        Wait-SmokeBotLine -Offset $plainOffset -Pattern "block 4204 200 $z state 0\b" -Otherwise "PlainBot was not told the refused bed is air at z $z."
     }
     Write-Host '  a bed, two blocks for a limit of one, was refused with both halves, kept by the player'
 
@@ -202,9 +217,7 @@ function Invoke-SmokeDenials {
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'cows' -Count 3
     Write-Host '  cows summoned by command went over the limit, and cow eggs from a player and a dispenser were refused and given back'
 
-    # A scheduled function runs its commands without a player or the console.
-    New-SmokeDatapack -Name 'chunklimits_functions' -File "$($versionSettings.FunctionFolder)/cow.mcfunction" `
-        -Text 'summon minecraft:cow 4194.5 200 4003.5 {NoAI:1b,Tags:["cq_function"]}'
+    # A scheduled function (New-SmokeCowFunction) runs its commands without a player or the console.
     $deadline = (Get-Date).AddSeconds(15)
     while (($answer = Invoke-SmokeRcon -Command 'schedule function chunklimits_smoke:cow 1t') -notmatch '^Scheduled function') {
         if ((Get-Date) -gt $deadline) { throw "The smoke function was not scheduled in 15 s: $answer" }

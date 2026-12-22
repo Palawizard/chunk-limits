@@ -5,8 +5,27 @@
 # Java and DataPackFormat are the java_version and the data pack_version of the version.json in the
 # server JAR.
 $minecraftVersions = @{
+    '1.20' = @{ Java = 17; Protocol = 763; DataPackFormat = 15 }
     '1.20.1' = @{ Java = 17; Protocol = 763; DataPackFormat = 15 }
+    '1.20.2' = @{ Java = 17; Protocol = 764; DataPackFormat = 18 }
+    '1.20.3' = @{ Java = 17; Protocol = 765; DataPackFormat = 26 }
+    '1.20.4' = @{ Java = 17; Protocol = 765; DataPackFormat = 26 }
+    '1.20.5' = @{ Java = 21; Protocol = 766; DataPackFormat = 41 }
+    '1.20.6' = @{ Java = 21; Protocol = 766; DataPackFormat = 41 }
+    '1.21' = @{ Java = 21; Protocol = 767; DataPackFormat = 48 }
     '1.21.1' = @{ Java = 21; Protocol = 767; DataPackFormat = 48 }
+    '1.21.2' = @{ Java = 21; Protocol = 768; DataPackFormat = 57 }
+    '1.21.3' = @{ Java = 21; Protocol = 768; DataPackFormat = 57 }
+    '1.21.4' = @{ Java = 21; Protocol = 769; DataPackFormat = 61 }
+    '1.21.5' = @{ Java = 21; Protocol = 770; DataPackFormat = 71 }
+    '1.21.6' = @{ Java = 21; Protocol = 771; DataPackFormat = 80 }
+    '1.21.7' = @{ Java = 21; Protocol = 772; DataPackFormat = 81 }
+    '1.21.8' = @{ Java = 21; Protocol = 772; DataPackFormat = 81 }
+    '1.21.9' = @{ Java = 21; Protocol = 773; DataPackFormat = 88 }
+    '1.21.10' = @{ Java = 21; Protocol = 773; DataPackFormat = 88 }
+    '1.21.11' = @{ Java = 21; Protocol = 774; DataPackFormat = 94 }
+    '26.1' = @{ Java = 25; Protocol = 775; DataPackFormat = 101 }
+    '26.1.1' = @{ Java = 25; Protocol = 775; DataPackFormat = 101 }
     '26.1.2' = @{ Java = 25; Protocol = 775; DataPackFormat = 101 }
     '26.2' = @{ Java = 25; Protocol = 776; DataPackFormat = 107 }
     '26.3' = @{ Java = 25; Protocol = 777; DataPackFormat = 121 }
@@ -31,7 +50,7 @@ function Get-MinecraftVersionSettings {
     $settings.DriedGhast = $protocol -ge 771 # 1.21.6
     $settings.ForgeEventBusLogs = $protocol -lt 771 # Forge 1.21.6 has a new event bus, which logs no exception of a listener
     $settings.CopperGolem = $protocol -ge 773 # 1.21.9
-    $settings.ForgeSilentRcon = $protocol -ge 775 # Forge 26.1 and later send no RCON packet for a command without output
+    $settings.ForgeSilentRcon = $protocol -ge 766 # Forge 1.20.6 and later send no RCON packet for a command without output
     $settings.SulfurCube = $protocol -ge 776 # 26.2
     $settings.PackFormatRange = $protocol -ge 773 # 1.21.9
     $settings.SnakeCaseGameRules = $protocol -ge 774 # 1.21.11

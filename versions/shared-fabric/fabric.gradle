@@ -5,10 +5,12 @@ repositories {
 }
 
 // The permission API and Fabric API, which most Fabric servers have: the smoke test adds them to the
-// server of its second boot (build/testmod/permissions).
-configurations {
-    smokePermissions
-}
+// server of its second boot, from build/testmod/permissions or, on an earlier patch that this Fabric API
+// refuses, from build/testmod/permissions-<mc> (fabric_api_<mc> in the band's gradle.properties).
+def smokeApis = [permissions: project.fabric_api_version] + project.properties
+        .findAll { it.key ==~ /fabric_api_[0-9.]+/ }
+        .collectEntries { key, version -> ["permissions-${key - 'fabric_api_'}".toString(), version] }
+smokeApis.keySet().each { configurations.create("smoke-${it}") }
 
 // From 26.1 on, Minecraft is not obfuscated: the bands use Loom without its remapping, which has no
 // mod* configurations, and their JARs run as they are compiled.
@@ -24,8 +26,10 @@ dependencies {
     def compiledAgainst = remapped ? 'modCompileOnly' : 'compileOnly'
     add(compiledAgainst, "me.lucko:fabric-permissions-api:${project.fabric_permissions_version}") { transitive = false }
     add(compiledAgainst, fabricApi.module('fabric-api-base', project.fabric_api_version))
-    smokePermissions("me.lucko:fabric-permissions-api:${project.fabric_permissions_version}") { transitive = false }
-    smokePermissions("net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}") { transitive = false }
+    smokeApis.each { folder, version ->
+        add("smoke-${folder}", "me.lucko:fabric-permissions-api:${project.fabric_permissions_version}") { transitive = false }
+        add("smoke-${folder}", "net.fabricmc.fabric-api:fabric-api:${version}") { transitive = false }
+    }
 }
 
 loom {
@@ -36,12 +40,13 @@ loom {
     }
 }
 
-def smokePermissionsJars = tasks.register('smokePermissionsJars', Sync) {
-    from configurations.smokePermissions
-    into layout.buildDirectory.dir('testmod/permissions')
+smokeApis.keySet().each { folder ->
+    def jars = tasks.register("smoke-${folder}-jars", Sync) {
+        from configurations["smoke-${folder}"]
+        into layout.buildDirectory.dir("testmod/${folder}")
+    }
+    tasks.named('build') { dependsOn jars }
 }
-
-tasks.named('build') { dependsOn smokePermissionsJars }
 
 if (remapped) {
     // Loom only maps the release JAR to the names the server runs with. Its task class is not on the

@@ -30,6 +30,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.rcon.RconConsoleSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
 
 /**
  * {@code /chunklimits} (CMD-01 to CMD-03). The root answers the mod version to whoever holds one of
@@ -155,9 +156,7 @@ public final class LimitCommands {
             return 0;
         }
         TopChunks top = new TopChunks();
-        List<ServerLevel> levels = new ArrayList<>();
         for (ServerLevel level : context.getSource().getServer().getAllLevels()) {
-            levels.add(level);
             DimensionCounts<BlockState, EntityType<?>> dimension = state.dimension(level);
             for (int rule = 0; rule < counter.rules().size(); rule++) {
                 if ((only < 0 || rule == only) && dimension.applies(rule)) {
@@ -179,7 +178,7 @@ public final class LimitCommands {
                     counter.rules().get(entry.rule()).name(),
                     entry.count(),
                     entry.limit(),
-                    teleportCommand(state, levels, entry)));
+                    teleportCommand(state, entry)));
         }
         send(context, CommandLines.top(ruleName, lines));
         return 1;
@@ -189,13 +188,13 @@ public final class LimitCommands {
      * The open incident's {@code tp} when there is one; otherwise the vanilla teleport to the
      * chunk centre, on top of the heightmap, which needs the vanilla tp permission (CMD-02).
      */
-    private static String teleportCommand(LimitServer state, List<ServerLevel> levels, TopChunks.Entry entry) {
+    private static String teleportCommand(LimitServer state, TopChunks.Entry entry) {
         Incident incident = state.counter().incidents().openIncident(entry.dimension(), entry.chunk(), entry.rule());
         if (incident != null) {
             return "/" + ModInfo.MOD_ID + " tp " + incident.id();
         }
         TeleportSpot spot = TeleportSpot.chunkCentre(entry.chunk());
-        int y = Game.surface(level(levels, entry.dimension()), spot.x(), spot.z());
+        int y = surface(state.level(entry.dimension()), spot.x(), spot.z());
         return "/execute in " + entry.dimension() + " run tp @s " + spot.x() + " " + y + " " + spot.z();
     }
 
@@ -206,19 +205,17 @@ public final class LimitCommands {
             return 0;
         }
         Incident incident = state.counter().incidents().get(id);
-        List<ServerLevel> levels = new ArrayList<>();
-        context.getSource().getServer().getAllLevels().forEach(levels::add);
         if (incident == null) {
             fail(context, ChatComponents.of(CommandLines.noIncident(id)));
             return 0;
         }
-        ServerLevel level = level(levels, incident.dimension());
+        ServerLevel level = state.level(incident.dimension());
         if (level == null) {
             fail(context, ChatComponents.of(CommandLines.dimensionNotLoaded(incident)));
             return 0;
         }
         TeleportSpot spot = TeleportSpot.of(incident);
-        int y = spot.onSurface() ? Game.surface(level, spot.x(), spot.z()) : spot.y();
+        int y = spot.onSurface() ? surface(level, spot.x(), spot.z()) : spot.y();
         if (!teleport(player, level, spot.x() + 0.5, y, spot.z() + 0.5)) {
             fail(context, ChatComponents.of(CommandLines.notTeleported(incident)));
             return 0;
@@ -309,13 +306,10 @@ public final class LimitCommands {
         return names;
     }
 
-    private static ServerLevel level(List<ServerLevel> levels, String dimension) {
-        for (ServerLevel level : levels) {
-            if (Ids.dimension(level).equals(dimension)) {
-                return level;
-            }
-        }
-        return null;
+    /** The y above the highest motion-blocking block of a column, its chunk loaded first. */
+    private static int surface(ServerLevel level, int x, int z) {
+        level.getChunk(x >> 4, z >> 4);
+        return level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
     }
 
     private static LimitServer state(CommandContext<CommandSourceStack> context) {

@@ -91,7 +91,7 @@ function Get-SmokeVerdict {
         $crash = $lines | Where-Object { $_ -match 'Encountered an unexpected exception|crash report has been saved to|unable to save this crash report' } | Select-Object -First 1
         if ($crash) { $problems.Add("the server crashed: $($crash.Trim())") }
         # A dead client breaks a later scenario with a message that says nothing of it.
-        $death = $lines | Where-Object { $_ -match '\]: (Smoke|Staff|Plain)Bot (was|died|drowned|burned|blew|fell|hit|went|walked|suffocated|starved|froze|withered|tried|discovered|experienced|left the confines|didn''t want)\b' } | Select-Object -First 1
+        $death = $lines | Where-Object { $_ -match '\]: (Smoke|Staff|Plain|Rider)Bot (was|died|drowned|burned|blew|fell|hit|went|walked|suffocated|starved|froze|withered|tried|discovered|experienced|left the confines|didn''t want)\b' } | Select-Object -First 1
         if ($death) { $problems.Add("a join client died: $($death.Trim())") }
         # The mod's own logger, the loader warning about the mod's resources (pack.mcmeta), and
         # Mixin messages about the mod's mixin config or refmap.
@@ -117,6 +117,16 @@ function Get-SmokeVerdict {
         }
     }
     return @{ Problems = $problems.ToArray(); LoadedLine = $loadedLine }
+}
+
+function Test-ForgeWatcherHang {
+    # Whether the config file watcher of Forge is the only thread that keeps the server running: in the
+    # thread dump, one pool thread that waits for a scheduled task, and no other non-daemon thread.
+    param([string]$ThreadDump)
+    $threads = @([regex]::Matches($ThreadDump, '(?m)^"(?<name>[^"]+)" #\d+ (?!.*\bdaemon\b)[^\r\n]*(\r?\n(?!\r?\n)[^\r\n]+)*') |
+            Where-Object { $_.Groups['name'].Value -ne 'DestroyJavaVM' })
+    return $threads.Count -eq 1 -and $threads[0].Groups['name'].Value -match '^pool-\d+-thread-1$' -and
+        $threads[0].Value -match 'ScheduledThreadPoolExecutor\$DelayedWorkQueue\.take'
 }
 
 function Stop-ProcessTree {

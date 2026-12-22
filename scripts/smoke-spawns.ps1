@@ -4,9 +4,75 @@
 # ghastling leaves its dried ghast (from 1.21.6), and PlainBot frees a copper golem from its statue
 # with an axe (from 1.21.9).
 # With rules of their own: a slime that dies over a limit of 0 splits into none, a cow egg used on a
-# cow at the limit gives no baby and stays in the hand, and an allay that dances to a jukebox is
-# duplicated with an amethyst shard over a limit of 0.
+# cow at the limit gives no baby and stays in the hand, PlainBot shears a mooshroom into a cow over the
+# limit, an allay that dances to a jukebox is duplicated with an amethyst shard over a limit of 0, a
+# sniffer egg, a turtle egg and frogspawn hatch and a bee leaves its hive over limits of 0, and RiderBot,
+# which left the game on a pig that carries another one, comes back riding it over a limit of 0.
 # Works on Windows PowerShell 5.1 and on PowerShell 7.
+
+function Wait-SmokeSparedSpawn {
+    # Waits for a mob in the chunk of Invoke-SmokeSpawns, kills it, and checks none of the rule was
+    # refused after $Offset. The box starts at the platform: wild mobs can live on the ground below.
+    param([string]$Rule, [string]$Type, [int]$Offset, [string]$What)
+    $deadline = (Get-Date).AddSeconds(15)
+    while ($true) {
+        $killed = Invoke-SmokeRcon -Command "kill @e[type=$Type,x=4192,y=190,z=4000,dx=16,dy=40,dz=16]" -Pattern '^Killed|^No entity was found'
+        if ((Get-ServerLogText $serverDir).Substring($Offset) -match "Refused \d+ $Rule") { throw "Refused: $What." }
+        if ($killed -match '^Killed') { return }
+        if ((Get-Date) -gt $deadline) { throw "Not there after 15 s: $What." }
+        Start-Sleep -Milliseconds 250
+    }
+}
+
+function Invoke-SmokeHatching {
+    # The block is gone when its young is added. A command would let it through: the test mod gives the
+    # ticks outside of one.
+    $offset = Get-SmokeLogOffset
+    Invoke-SmokeRcon -Command 'setblock 4198 200 4003 minecraft:sniffer_egg[hatch=2]' -Pattern 'Changed the block' | Out-Null
+    Invoke-SmokeRcon -Command 'cqtest blocktick 4198 200 4003' -Pattern '^block tick asked$' | Out-Null
+    Wait-SmokeSparedSpawn -Rule 'sniffers' -Type 'minecraft:sniffer' -Offset $offset -What 'the sniffer of an egg'
+    # Turtle eggs only crack on sand.
+    Invoke-SmokeRcon -Command 'setblock 4198 200 4003 minecraft:sand' -Pattern 'Changed the block' | Out-Null
+    Invoke-SmokeRcon -Command 'setblock 4198 201 4003 minecraft:turtle_egg[hatch=2]' -Pattern 'Changed the block' | Out-Null
+    Invoke-SmokeRcon -Command 'cqtest randomticks 4198 201 4003' -Pattern '^random ticks asked$' | Out-Null
+    Wait-SmokeSparedSpawn -Rule 'turtles' -Type 'minecraft:turtle' -Offset $offset -What 'the turtle of an egg'
+    # Frogspawn lies on water, here in a stone pit.
+    Invoke-SmokeRcon -Command 'fill 4197 200 4002 4199 200 4004 minecraft:stone' -Pattern 'Successfully filled' | Out-Null
+    Invoke-SmokeRcon -Command 'setblock 4198 200 4003 minecraft:water' -Pattern 'Changed the block' | Out-Null
+    Invoke-SmokeRcon -Command 'setblock 4198 201 4003 minecraft:frogspawn' -Pattern 'Changed the block' | Out-Null
+    Invoke-SmokeRcon -Command 'cqtest blocktick 4198 201 4003' -Pattern '^block tick asked$' | Out-Null
+    Wait-SmokeSparedSpawn -Rule 'tadpoles' -Type 'minecraft:tadpole' -Offset $offset -What 'the tadpoles of frogspawn'
+    Invoke-SmokeRcon -Command 'fill 4197 200 4002 4199 201 4004 minecraft:air' -Pattern 'Successfully filled' | Out-Null
+    Write-Host '  a sniffer egg, a turtle egg and frogspawn hatched over limits of 0'
+}
+
+function Set-SmokeBeehive {
+    # A hive with one bee in it, which leaves after $Ticks.
+    param([string]$Bee, [int]$Ticks, [int]$Honey)
+    $bees = if ($versionSettings.ItemComponents) { "bees:[{entity_data:$Bee,ticks_in_hive:0,min_ticks_in_hive:$Ticks}]" } else { "Bees:[{EntityData:$Bee,TicksInHive:0,MinOccupationTicks:$Ticks}]" }
+    Invoke-SmokeRcon -Command "setblock 4198 201 4004 minecraft:beehive[facing=north,honey_level=$Honey]{$bees}" -Pattern 'Changed the block' | Out-Null
+}
+
+function Invoke-SmokeBeehive {
+    # Bees stay in at night.
+    Invoke-SmokeRcon -Command 'time set day' -Pattern '^Set ' | Out-Null
+    $offset = Get-SmokeLogOffset
+    Set-SmokeBeehive -Bee '{id:"minecraft:bee",HasNectar:1b}' -Ticks 0 -Honey 0
+    Wait-SmokeSparedSpawn -Rule 'bees' -Type 'minecraft:bee' -Offset $offset -What 'the bee of a hive'
+    # The nectar gives one or, rarely, two of honey, once.
+    $honey = 1, 2 | Where-Object { (Invoke-SmokeRcon -Command "execute if block 4198 201 4004 minecraft:beehive[honey_level=$_]" -Pattern '^Test (passed|failed)') -match '^Test passed' }
+    if (-not $honey) { throw 'The hive does not have the honey of one trip.' }
+    Invoke-SmokeRcon -Command 'setblock 4198 201 4004 minecraft:air' -Pattern 'Changed the block' | Out-Null
+
+    # Taking honey without a campfire lets all the bees out at once.
+    Set-SmokeBeehive -Bee '{id:"minecraft:bee",NoAI:1b}' -Ticks 99999 -Honey 5
+    Invoke-SmokeRcon -Command 'item replace entity PlainBot weapon.mainhand with minecraft:glass_bottle' -Pattern '^Replaced (a|1) slot' | Out-Null
+    Send-SmokeBotUse -Name 'PlainBot' -X 4198 -Y 201 -Z 4004
+    Wait-SmokeSparedSpawn -Rule 'bees' -Type 'minecraft:bee' -Offset $offset -What 'the bee of an emptied hive'
+    Invoke-SmokeRcon -Command 'clear PlainBot' -Pattern '^Removed' | Out-Null
+    Invoke-SmokeRcon -Command 'setblock 4198 201 4004 minecraft:air' -Pattern 'Changed the block' | Out-Null
+    Write-Host '  a bee left its hive over a limit of 0, and brought its honey once; another left a hive a player emptied'
+}
 
 function Invoke-SmokeTrialSpawner {
     # In the chunk of Invoke-SmokeDenialSources, with its rules.
@@ -64,7 +130,11 @@ $spawnRules = @'
   "rules": [
     {"name": "cows", "kind": "entities", "targets": ["minecraft:cow"], "limit": 2},
     {"name": "slimes", "kind": "entities", "targets": ["minecraft:slime"], "limit": 0},
-    {"name": "allays", "kind": "entities", "targets": ["minecraft:allay"], "limit": 0}
+    {"name": "allays", "kind": "entities", "targets": ["minecraft:allay"], "limit": 0},
+    {"name": "sniffers", "kind": "entities", "targets": ["minecraft:sniffer"], "limit": 0},
+    {"name": "turtles", "kind": "entities", "targets": ["minecraft:turtle"], "limit": 0},
+    {"name": "tadpoles", "kind": "entities", "targets": ["minecraft:tadpole"], "limit": 0},
+    {"name": "bees", "kind": "entities", "targets": ["minecraft:bee"], "limit": 0}
   ]
 }
 '@
@@ -102,6 +172,18 @@ function Invoke-SmokeSpawns {
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'cows' -Count 3
     Write-Host '  a cow egg used on a cow at the limit gave no baby and stayed in the hand'
 
+    # A player's shears take another path than a dispenser's on Forge up to 1.21.1 and on NeoForge 1.20.2.
+    $offset = Get-SmokeLogOffset
+    $botOffset = (Get-JoinBotLog $serverDir 'PlainBot').Length
+    Invoke-SmokeRcon -Command 'summon minecraft:mooshroom 4200.5 200 4010.5 {NoAI:1b}' -Pattern 'Summoned' | Out-Null
+    Invoke-SmokeRcon -Command 'item replace entity PlainBot weapon.mainhand with minecraft:shears' -Pattern '^Replaced (a|1) slot' | Out-Null
+    Send-SmokeBotUseOnEntity -Name 'PlainBot' -Offset $botOffset -Type 'minecraft:mooshroom' -At '4200.5 200.0 4010.5'
+    Wait-SmokeCount -X $x0 -Z $z0 -Rule 'cows' -Count 4
+    if ((Get-ServerLogText $serverDir).Substring($offset) -match 'Refused \d+ cows') { throw 'The cow of a mooshroom sheared by a player was refused.' }
+    Invoke-SmokeRcon -Command "kill @e[type=minecraft:cow,$box,tag=!cq_still]" -Pattern 'Killed' | Out-Null
+    Wait-SmokeCount -X $x0 -Z $z0 -Rule 'cows' -Count 3
+    Write-Host '  a mooshroom sheared by a player became a cow over the limit'
+
     # The allay needs its AI to dance: a glass box keeps it within reach. A shard it is given before it
     # dances goes to its hand, and the next one is for the duplication.
     $offset = Get-SmokeLogOffset
@@ -133,4 +215,43 @@ function Invoke-SmokeSpawns {
     Invoke-SmokeRcon -Command 'item replace entity PlainBot weapon.mainhand with minecraft:air' -Pattern '^Replaced (a|1) slot' | Out-Null
     Invoke-SmokeRcon -Command "kill @e[type=minecraft:item,$box]" | Out-Null
     Write-Host '  a dancing allay was duplicated over a limit of 0'
+
+    Invoke-SmokeHatching
+    Invoke-SmokeBeehive
+}
+
+function Invoke-SmokeMountBack {
+    # The game saves the mount of a player who leaves with the player, and adds it back when they return.
+    param([string]$JavaExe)
+    $name = 'RiderBot'
+    $bot = $null
+    Clear-SmokeWildEntities -X 4192 -Z 4000 -Types 'minecraft:pig'
+    Set-SmokeConfig ($spawnRules -replace '"minecraft:slime"', '"minecraft:pig"' -replace '"slimes"', '"pigs"') | Out-Null
+    $offset = Get-SmokeLogOffset
+    try {
+        foreach ($visit in 1, 2) {
+            $visitOffset = Get-SmokeLogOffset
+            $bot = Start-JoinBotProcess -JavaExe $JavaExe -ClassDir 'join-bot' -WorkDir $serverDir -Port $ServerPort `
+                -Protocol $versionSettings.Protocol -Name $name -StaySeconds 120 -ViewDistance 2
+            Wait-SmokeLog -Offset $visitOffset -Pattern "$name\[[^\]]*\] logged in" -Seconds 60 | Out-Null
+            if ($visit -eq 1) {
+                Move-SmokeBot -Name $name -Position '4203.5 200.0 4005.5'
+                Invoke-SmokeRcon -Command 'summon minecraft:pig 4203.5 200 4005.5 {NoAI:1b,Tags:["cq_mount"],Passengers:[{id:"minecraft:pig",NoAI:1b,Tags:["cq_passenger"]}]}' -Pattern 'Summoned' | Out-Null
+                Invoke-SmokeRcon -Command "ride $name mount @e[tag=cq_mount,limit=1]" -Pattern 'started riding' | Out-Null
+            } else {
+                Invoke-SmokeRcon -Command "execute as $name on vehicle if entity @s[tag=cq_mount] on passengers if entity @s[tag=cq_passenger]" -Pattern '^Test passed' | Out-Null
+            }
+            Wait-JoinBotLog -Name $name -Pattern 'joined the world'
+            Invoke-SmokeRcon -Command "tellraw $name `"joinbot:leave`"" -Pattern '^$' | Out-Null
+            Assert-JoinBotLeft -Process $bot -WorkDir $serverDir -Name $name -Seconds 15
+            Wait-SmokeLog -Offset $visitOffset -Pattern "$name left the game" | Out-Null
+            # Gone with the player: the next visit is the game adding it back.
+            Invoke-SmokeRcon -Command 'execute if entity @e[tag=cq_mount]' -Pattern '^Test failed' | Out-Null
+            Wait-SmokeCount -X 4192 -Z 4000 -Rule 'pigs' -Count 0
+        }
+    } finally {
+        if ($bot) { Stop-ProcessTree $bot }
+    }
+    if ((Get-ServerLogText $serverDir).Substring($offset) -match 'Refused \d+ pigs') { throw 'The mount of a player who came back was refused.' }
+    Write-Host '  the pig a player had left the game on came back with them and its passenger over a limit of 0'
 }

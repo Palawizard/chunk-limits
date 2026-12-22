@@ -124,6 +124,12 @@ try {
     # CI shells end with 'exit $LASTEXITCODE': the 3 above must not become the script's result.
     $global:LASTEXITCODE = 0
 
+    $rangeBand = '{"compileTarget": "1.21.8", "loaders": {"forge": {"patches": {"1.21.6": "56.0.9", "1.21.7": "57.0.3"}},' +
+        '"fabric": {"patches": {"1.21.7": "0.20.1"}}, "neoforge": {"path": "p"}}}' | ConvertFrom-Json
+    Assert-That ((Get-DeclaredRange $rangeBand 'forge') -eq '[1.21.6,1.21.8]') 'Get-DeclaredRange spans the patches of a Forge JAR'
+    Assert-That ((Get-DeclaredRange $rangeBand 'fabric') -eq '>=1.21.7 <=1.21.8') 'Get-DeclaredRange writes them as Fabric does'
+    Assert-That ((Get-DeclaredRange $rangeBand 'neoforge') -eq '[1.21.8]') 'Get-DeclaredRange gives one patch without others'
+
     $firstBand = @((Get-VersionMatrix).bands)[0].id
     Assert-That ($null -eq (Get-ErrorMessage { Assert-BandSelection })) 'Assert-BandSelection accepts no filter'
     Assert-That ((Get-ErrorMessage { Assert-BandSelection -OnlyBands @('nope') }) -like 'Unknown band*') 'Assert-BandSelection refuses an unknown band'
@@ -191,6 +197,16 @@ try {
     Test-OneProblem @{ SavedPattern = 'RCON Listener halted' } '*did not finish saving*' 'Get-SmokeVerdict looks for the save line of the Minecraft version'
     Test-OneProblem @{ Log = "$bootLog$stamp [Server thread/ERROR] [minecraft/MinecraftServer]: Exception stopping the server" } '*did not finish saving*' 'Get-SmokeVerdict fails a save that threw'
     Test-OneProblem @{ Log = "$stamp [IO-Worker-1/ERROR] [minecraft/IOWorker]: Failed to store chunk [3, 4]`n$bootLog" } '*lost a chunk: *Failed to store chunk*' 'Get-SmokeVerdict fails a boot that could not save a chunk'
+    # Threads of a real Forge 59.0.5 server that did not exit after its stop command (2026-12-22).
+    $stopThreads = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'fixtures/forge-1.21.9-stop-threads.txt') -Raw
+    Assert-That (Test-ForgeWatcherHang $stopThreads) 'Test-ForgeWatcherHang knows a server kept by the config watcher of Forge'
+    foreach ($newline in "`n", "`r`n") {
+        $modThread = "$($stopThreads -replace "`r?`n", $newline)$newline`"chunklimits-worker`" #99 prio=5 os_prio=0 waiting on condition$newline"
+        Assert-That (-not (Test-ForgeWatcherHang $modThread)) 'Test-ForgeWatcherHang refuses a server that another thread keeps too'
+    }
+    Assert-That (-not (Test-ForgeWatcherHang $stopThreads.Replace('DelayedWorkQueue.take', 'DelayedWorkQueue.poll'))) 'Test-ForgeWatcherHang refuses a pool thread that waits for something else'
+    Assert-That (-not (Test-ForgeWatcherHang 'no thread dump: jcmd not found')) 'Test-ForgeWatcherHang refuses a missing thread dump'
+
     # Lines of a real smoke boot (Fabric 26.3, 2026-12-22): the world is saved at the start too.
     $log263 = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'fixtures/fabric-26.3-boot.log') -Raw
     foreach ($minecraft in '26.2', '26.3') {

@@ -58,7 +58,8 @@ The scripts run on PowerShell 7 (`pwsh`, Windows, Linux or macOS) and on Windows
 ./scripts/build-all-version-bands.ps1 -SkipSmoke                 core tests, formatting, every band
 ./scripts/build-all-version-bands.ps1                            the same, then the smoke test of every band
 ./scripts/prod-smoke.ps1 -BandId 1.20-1.20.1 -Loader forge       one band and loader on a real server
-./scripts/prod-smoke-all.ps1 -SkipBuild                          every band and loader on a real server
+./scripts/prod-smoke.ps1 -BandId 1.20-1.20.1 -Loader forge -Minecraft 1.20   the same JAR on another patch it declares
+./scripts/prod-smoke-all.ps1 -SkipBuild                          every band, loader and declared patch on a real server
 ./scripts/check-release-artifacts.ps1 -SkipBuild                 contents of the built JARs
 ./scripts/check-powershell-compat.ps1                            the scripts parse on Windows PowerShell 5.1
 ./scripts/test-script-helpers.ps1                               helpers that behave differently on 5.1 and 7, RCON retries, smoke verdict

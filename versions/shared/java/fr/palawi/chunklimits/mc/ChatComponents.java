@@ -2,13 +2,11 @@ package fr.palawi.chunklimits.mc;
 
 import fr.palawi.chunklimits.core.alert.AlertLine;
 import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 
-/** Chat lines of the core as components; one copy per version that changes their events. */
+/** Chat lines of the core as components. */
 final class ChatComponents {
     private ChatComponents() {}
 
@@ -19,15 +17,10 @@ final class ChatComponents {
             Style style =
                     Style.EMPTY.withColor(ChatFormatting.valueOf(part.color().name()));
             if (part.click() != null) {
-                ClickEvent.Action action = switch (part.click().action()) {
-                    case RUN_COMMAND -> ClickEvent.Action.RUN_COMMAND;
-                    case COPY_TO_CLIPBOARD -> ClickEvent.Action.COPY_TO_CLIPBOARD;
-                };
-                style = style.withClickEvent(new ClickEvent(action, part.click().value()));
+                style = style.withClickEvent(ChatEvents.click(part.click()));
             }
             if (part.hover() != null) {
-                style = style.withHoverEvent(
-                        new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal(part.hover())));
+                style = style.withHoverEvent(ChatEvents.hover(part.hover()));
             }
             out.append(Component.literal(part.text()).setStyle(style));
         }

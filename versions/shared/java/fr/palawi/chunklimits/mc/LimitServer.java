@@ -277,7 +277,14 @@ public final class LimitServer {
         }
     }
 
+    /** A block set in a chunk; {@code old} is null when nothing changed. */
     public static void blockChanged(LevelChunk chunk, BlockPos pos, BlockState old, BlockState now) {
+        if (old == null) {
+            return;
+        }
+        if (HookTrace.enabled() && chunk.getLevel() instanceof ServerLevel) {
+            HookTrace.reached("block-change", old + " to " + now + " at " + pos.toShortString());
+        }
         LimitServer state = onServerThread();
         if (state == null || !(chunk.getLevel() instanceof ServerLevel level)) {
             return;
