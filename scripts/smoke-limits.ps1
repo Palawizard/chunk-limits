@@ -41,6 +41,33 @@ $smokeRules = @'
 }
 '@
 
+function Get-SmokeDebugLogText {
+    # The recount lines are at debug level, so only in debug.log.
+    $debug = Join-Path $serverDir 'logs/debug.log'
+    if (-not (Test-Path -LiteralPath $debug)) { throw "The server wrote no $debug, where the recount lines go." }
+    return [string](Get-Content -LiteralPath $debug -Raw -ErrorAction Stop)
+}
+
+function Assert-SmokeNoDrift {
+    # Waits for two recount passes done after $Offset of debug.log, and fails on any with drift.
+    param([int]$Offset, [int]$Seconds = 60)
+    Wait-Smoke -Seconds $Seconds -Otherwise "Fewer than two recount passes done in $Seconds s." -Until {
+        $text = Get-SmokeDebugLogText
+        if ($text.Length -lt $Offset) { throw "debug.log is shorter than before the reload ($($text.Length) < $Offset characters): it was rotated or cut." }
+        $passes = [regex]::Matches($text.Substring($Offset), 'recount pass done: \d+ chunks, (\d+) with drift')
+        foreach ($pass in $passes) {
+            if ($pass.Groups[1].Value -ne '0') { throw "A recount pass found drift: $($pass.Value)" }
+        }
+        $passes.Count -ge 2
+    } | Out-Null
+}
+
+function Assert-SmokeAlertCount {
+    param([string]$Name, [int]$Id, [int]$Count)
+    $found = ([regex]::Matches((Get-JoinBotLog $serverDir $Name), "chat: \[Chunk Limits\] #$Id ")).Count
+    if ($found -ne $Count) { throw "$Name got $found alert line(s) for incident #$Id, expected $Count." }
+}
+
 function Wait-SmokeSleep {
     # A player has this tag in its data only while it lies in a bed. $Retry runs before each look.
     param([bool]$Asleep, [string]$What, [scriptblock]$Retry = {})

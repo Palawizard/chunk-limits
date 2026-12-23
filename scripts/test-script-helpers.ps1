@@ -1,7 +1,6 @@
 # Tests the helpers of common.ps1 whose behaviour differs between Windows PowerShell 5.1 and
-# PowerShell 7, the retry rule of the RCON client, the wait of the smoke scenarios and the verdict of a
-# smoke boot. CI runs it
-# with both.
+# PowerShell 7, the retry rule of the RCON client, the wait of the smoke scenarios, the version
+# matrix and the verdict of a smoke boot. CI runs it with both.
 
 . (Join-Path $PSScriptRoot 'common.ps1')
 . (Join-Path $PSScriptRoot 'smoke-helpers.ps1')
@@ -277,11 +276,31 @@ Assert-That ($answer -eq 'found' -and $looks.Done -eq 3) 'Wait-Smoke looks again
 $seen = @{}
 $message = Get-ErrorMessage { Wait-Smoke -Seconds 0 -Milliseconds 10 -Otherwise { "last seen $($seen.Last)" } -Until { $seen.Last = 7; $false } }
 Assert-That ($message -eq 'last seen 7') 'Wait-Smoke fails after its time with what was seen last'
-Assert-That ((Wait-Smoke -Seconds 0 -Milliseconds 10 -Until { $false }) -eq $false) 'Wait-Smoke without an error to throw returns $false after its time'
+Assert-That ((Wait-Smoke -Seconds 0 -Milliseconds 10 -OrFalse -Until { $false }) -eq $false) 'Wait-Smoke returns $false after its time when asked to'
+$message = Get-ErrorMessage { Wait-Smoke -Seconds 0 -Milliseconds 10 -Until { $false } }
+Assert-That ($message -like 'Not there after 0 s:*') 'Wait-Smoke fails after its time without a text for it too'
+$message = Get-ErrorMessage { Wait-Smoke -Seconds 0 -Milliseconds 10 -Otherwise 'too late' -Until { 'left over'; $false } }
+Assert-That ($message -like 'A wait got 2 values*') 'Wait-Smoke refuses a block that gives more than its answer'
 $script:serverProcess.HasExited = $true
 $message = Get-ErrorMessage { Wait-Smoke -Seconds 60 -Otherwise 'too late' -Until { $false } }
 Assert-That ($message -like 'The server stopped during a wait for:*') 'Wait-Smoke fails at once when the server stopped'
 Assert-That ((Wait-Smoke -Otherwise 'too late' -Until { 'last line' }) -eq 'last line') 'Wait-Smoke still looks once at what a stopped server wrote'
+
+# The build takes the Java version and the Minecraft range of each JAR from the matrix, and so does the
+# check of the JARs: an error there would show in neither.
+$unordered = @()
+$wrongJava = @()
+foreach ($band in (Get-VersionMatrix).bands) {
+    foreach ($loader in (Get-LoaderNames $band)) {
+        $patches = @(Get-LoaderPatches $band $band.loaders.$loader)
+        $sorted = @($patches | Sort-Object { [version]$_ } -Unique)
+        if (($patches -join ' ') -ne ($sorted -join ' ')) { $unordered += "$($band.id) $loader" }
+        $java = @($patches | ForEach-Object { (Get-MinecraftVersionSettings $_).Java } | Select-Object -Unique)
+        if ($java.Count -ne 1 -or $java[0] -ne $band.java) { $wrongJava += "$($band.id) $loader" }
+    }
+}
+Assert-That ($unordered.Count -eq 0) "the version matrix lists the patches of each JAR oldest first$(if ($unordered) { ", not of: $($unordered -join ', ')" })"
+Assert-That ($wrongJava.Count -eq 0) "the version matrix has the Java of each Minecraft version$(if ($wrongJava) { ", not for: $($wrongJava -join ', ')" })"
 
 if ($failures -gt 0) { throw "$failures script helper test(s) failed." }
 Write-Host 'Script helpers behave as expected.' -ForegroundColor Green

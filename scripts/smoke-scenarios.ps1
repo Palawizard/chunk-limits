@@ -30,6 +30,35 @@ function Get-SmokeServerProperties {
     return @('op-permission-level=2', 'enable-command-block=true')
 }
 
+function Wait-SmokeHook {
+    param([string]$Hook, [int]$Seconds = 60)
+    $pattern = "\[$($modProps['mod_id'])\] hook $([regex]::Escape($Hook)) reached"
+    try {
+        Wait-ServerLog -ServerDir $serverDir -Process $script:serverProcess -Pattern $pattern -Seconds $Seconds
+    } catch {
+        $botLog = Get-JoinBotLog $serverDir 'SmokeBot'
+        if ($botLog) { throw "$($_.Exception.Message) Join bot log:$([Environment]::NewLine)$botLog" }
+        throw
+    }
+    Write-Host "  hook $Hook reached"
+}
+
+function Test-SmokeHook {
+    # Whether the hook is reached within $Seconds. A server that stops meanwhile still throws.
+    param([string]$Hook, [int]$Seconds)
+    $pattern = "\[$($modProps['mod_id'])\] hook $([regex]::Escape($Hook)) reached"
+    $reached = Wait-Smoke -Seconds $Seconds -OrFalse -Until { (Get-ServerLogText $serverDir) -match $pattern }
+    if ($reached) { Write-Host "  hook $Hook reached" }
+    return $reached
+}
+
+function Invoke-SmokeBotCommand {
+    # Runs a command as the player, through RCON: the player's position and '@s', the console's
+    # output and permission level.
+    param([string]$Name, [string]$Command, [string]$Pattern)
+    return Invoke-SmokeRcon -Command "execute as $Name at @s run $Command" -Pattern $Pattern
+}
+
 function Invoke-SmokeHarness {
     # The join client stands on a stone block at y 249, with its chunk loaded.
     param([string]$Name)

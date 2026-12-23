@@ -10,6 +10,19 @@
 # which left the game on a pig that carries another one, comes back riding it over a limit of 0.
 # Works on Windows PowerShell 5.1 and on PowerShell 7.
 
+function Send-SmokeBotUseOnEntity {
+    # Uses the item in the client's hand on an entity it was told of after $Offset of its log, found by its
+    # type and where it was added ("x y z", one decimal each).
+    param([string]$Name, [int]$Offset, [string]$Type, [string]$At)
+    $typeId = Get-SmokeProtocolId -Kind entity -Id $Type
+    $pattern = "(?m)entity add (\d+) type $typeId at $([regex]::Escape($At))\r?$"
+    $entity = Wait-Smoke -Milliseconds 250 -Otherwise "$Name was told of no $Type at $At in 15 s." -Until {
+        $found = [regex]::Match((Get-JoinBotLog $serverDir $Name).Substring($Offset), $pattern)
+        if ($found.Success) { $found }
+    }
+    Invoke-SmokeRcon -Command "tellraw $Name `"joinbot:use-item-on-entity $($entity.Groups[1].Value)`"" -Pattern '^$' | Out-Null
+}
+
 function Wait-SmokeSparedSpawn {
     # Waits for a mob in the chunk of Invoke-SmokeSpawns, kills it, and checks none of the rule was
     # refused after $Offset. The box starts at the platform: wild mobs can live on the ground below.

@@ -6,20 +6,23 @@
 
 function Wait-Smoke {
     # Runs $Until every $Milliseconds and returns its answer once it is true. Fails at once when the server
-    # stopped, and with $Otherwise, a text or a block that gives it, after $Seconds; without $Otherwise,
-    # returns $false then. $Until runs in a scope of its own: what $Otherwise reports goes through a
-    # hashtable, as a variable set in $Until is lost.
-    param([scriptblock]$Until, [object]$Otherwise, [int]$Seconds = 15, [int]$Milliseconds = 500)
+    # stopped, and with $Otherwise, a text or a block that gives it, after $Seconds; with -OrFalse, returns
+    # $false then. $Until runs in a scope of its own: what $Otherwise reports goes through a hashtable, as a
+    # variable set in $Until is lost, and the names of the variables below hide the caller's.
+    param([scriptblock]$Until, [object]$Otherwise, [switch]$OrFalse, [int]$Seconds = 15, [int]$Milliseconds = 500)
     $deadline = (Get-Date).AddSeconds($Seconds)
     while ($true) {
         # Read before the look, which then sees all that a stopped server wrote.
         $stopped = $script:serverProcess.HasExited
-        $answer = & $Until
-        if ($answer) { return $answer }
+        $answer = @(& $Until)
+        # Two values are true whatever they are: the output of a command was left in the block.
+        if ($answer.Count -gt 1) { throw "A wait got $($answer.Count) values instead of one from: $Until" }
+        if ($answer.Count -eq 1 -and $answer[0]) { return $answer[0] }
         if ($stopped) { throw "The server stopped during a wait for: $Until" }
         if ((Get-Date) -gt $deadline) {
-            if (-not $Otherwise) { return $false }
+            if ($OrFalse) { return $false }
             if ($Otherwise -is [scriptblock]) { $Otherwise = & $Otherwise }
+            if (-not $Otherwise) { $Otherwise = "Not there after $Seconds s: $Until" }
             throw $Otherwise
         }
         Start-Sleep -Milliseconds $Milliseconds
@@ -82,13 +85,6 @@ function Get-SmokeLogOffset {
     return (Get-ServerLogText $serverDir).Length
 }
 
-function Get-SmokeDebugLogText {
-    # The recount lines are at debug level, so only in debug.log.
-    $debug = Join-Path $serverDir 'logs/debug.log'
-    if (-not (Test-Path -LiteralPath $debug)) { throw "The server wrote no $debug, where the recount lines go." }
-    return [string](Get-Content -LiteralPath $debug -Raw -ErrorAction Stop)
-}
-
 function Wait-SmokeLog {
     # Waits for a line of this boot's log after $Offset and returns its match.
     param([string]$Pattern, [int]$Offset, [int]$Seconds = 30)
@@ -96,50 +92,14 @@ function Wait-SmokeLog {
     return [regex]::Match((Get-ServerLogText $serverDir).Substring($Offset), $Pattern)
 }
 
-function Wait-SmokeHook {
-    param([string]$Hook, [int]$Seconds = 60)
-    $pattern = "\[$($modProps['mod_id'])\] hook $([regex]::Escape($Hook)) reached"
-    try {
-        Wait-ServerLog -ServerDir $serverDir -Process $script:serverProcess -Pattern $pattern -Seconds $Seconds
-    } catch {
-        $botLog = Get-JoinBotLog $serverDir 'SmokeBot'
-        if ($botLog) { throw "$($_.Exception.Message) Join bot log:$([Environment]::NewLine)$botLog" }
-        throw
-    }
-    Write-Host "  hook $Hook reached"
-}
-
-function Test-SmokeHook {
-    # Whether the hook is reached within $Seconds. A server that stops meanwhile still throws.
-    param([string]$Hook, [int]$Seconds)
-    $pattern = "\[$($modProps['mod_id'])\] hook $([regex]::Escape($Hook)) reached"
-    $reached = Wait-Smoke -Seconds $Seconds -Until { (Get-ServerLogText $serverDir) -match $pattern }
-    if ($reached) { Write-Host "  hook $Hook reached" }
-    return $reached
-}
-
-function Assert-SmokeNoDrift {
-    # Waits for two recount passes done after $Offset of debug.log, and fails on any with drift.
-    param([int]$Offset, [int]$Seconds = 60)
-    Wait-Smoke -Seconds $Seconds -Otherwise "Fewer than two recount passes done in $Seconds s." -Until {
-        $text = Get-SmokeDebugLogText
-        if ($text.Length -lt $Offset) { throw "debug.log is shorter than before the reload ($($text.Length) < $Offset characters): it was rotated or cut." }
-        $passes = [regex]::Matches($text.Substring($Offset), 'recount pass done: \d+ chunks, (\d+) with drift')
-        foreach ($pass in $passes) {
-            if ($pass.Groups[1].Value -ne '0') { throw "A recount pass found drift: $($pass.Value)" }
-        }
-        $passes.Count -ge 2
-    } | Out-Null
-}
-
 function Wait-SmokeLoaded {
     # forceload returns before the chunks are loaded; the steps after it need them loaded.
     param([string[]]$Positions, [int]$Seconds = 60)
-    foreach ($position in $Positions) {
-        Wait-Smoke -Seconds $Seconds -Otherwise "The block at $position is not loaded after $Seconds s." -Until {
-            (Invoke-SmokeRcon -Command "execute if loaded $position") -match '^Test passed'
-        } | Out-Null
-    }
+    $seen = @{}
+    Wait-Smoke -Seconds $Seconds -Otherwise { "The block at $($seen.Missing) is not loaded after $Seconds s." } -Until {
+        $seen.Missing = $Positions | Where-Object { (Invoke-SmokeRcon -Command "execute if loaded $_") -notmatch '^Test passed' } | Select-Object -First 1
+        -not $seen.Missing
+    } | Out-Null
 }
 
 function Clear-SmokeWildHoppers {
@@ -238,13 +198,6 @@ function Wait-JoinBotSettled {
     } | Out-Null
 }
 
-function Invoke-SmokeBotCommand {
-    # Runs a command as the player, through RCON: the player's position and '@s', the console's
-    # output and permission level.
-    param([string]$Name, [string]$Command, [string]$Pattern)
-    return Invoke-SmokeRcon -Command "execute as $Name at @s run $Command" -Pattern $Pattern
-}
-
 function Wait-SmokeBotLine {
     # What the server sent reaches the log of the client a little after the server's own answers.
     param([int]$Offset, [string]$Pattern, [string]$Otherwise, [string]$Name = 'PlainBot', [int]$Seconds = 15)
@@ -269,19 +222,6 @@ function Send-SmokeBotUse {
     Invoke-SmokeRcon -Command "tellraw $Name `"joinbot:use-item-on $X $Y $Z`"" -Pattern '^$' | Out-Null
 }
 
-function Send-SmokeBotUseOnEntity {
-    # Uses the item in the client's hand on an entity it was told of after $Offset of its log, found by its
-    # type and where it was added ("x y z", one decimal each).
-    param([string]$Name, [int]$Offset, [string]$Type, [string]$At)
-    $typeId = Get-SmokeProtocolId -Kind entity -Id $Type
-    $pattern = "(?m)entity add (\d+) type $typeId at $([regex]::Escape($At))\r?$"
-    $entity = Wait-Smoke -Milliseconds 250 -Otherwise "$Name was told of no $Type at $At in 15 s." -Until {
-        $found = [regex]::Match((Get-JoinBotLog $serverDir $Name).Substring($Offset), $pattern)
-        if ($found.Success) { $found }
-    }
-    Invoke-SmokeRcon -Command "tellraw $Name `"joinbot:use-item-on-entity $($entity.Groups[1].Value)`"" -Pattern '^$' | Out-Null
-}
-
 function Assert-SmokeHolds {
     # clear with a count of 0 only counts the items.
     param([string]$Name, [string]$Item, [int]$Count)
@@ -293,10 +233,4 @@ function Send-SmokeBotRun {
     # The client runs the command as the player, with the player's own permissions.
     param([string]$Name, [string]$Command)
     Invoke-SmokeRcon -Command "tellraw $Name `"joinbot:run $Command`"" -Pattern '^$' | Out-Null
-}
-
-function Assert-SmokeAlertCount {
-    param([string]$Name, [int]$Id, [int]$Count)
-    $found = ([regex]::Matches((Get-JoinBotLog $serverDir $Name), "chat: \[Chunk Limits\] #$Id ")).Count
-    if ($found -ne $Count) { throw "$Name got $found alert line(s) for incident #$Id, expected $Count." }
 }
