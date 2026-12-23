@@ -186,16 +186,16 @@ jobs:
 
       # The basic cache of setup-gradle has one key for every job, so only the first job to save
       # it would find its own files there. Each band keeps its own, saved from dev alone: a pull request
-      # and a tag read those of dev. The bands a pull request smoke tests keep everything (0.4 to 0.7 GB
-      # each), the others only the libraries Gradle and ForgeGradle 7 download: whole, all of them take
-      # about 18 GB, and past 10 GB GitHub drops some of them.
+      # and a tag read those of dev. The bands a pull request smoke tests keep all of caches/, the
+      # others only the libraries Gradle and ForgeGradle 7 download: whole, all of them take about 18 GB,
+      # and past 10 GB GitHub drops some of them. The Gradle distribution, about 135 MB more in each, is
+      # downloaded by every job: it does not come from Maven Central.
       - name: Restore the Gradle files of the band
         id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ${{ matrix.gradle }}
-            ~/.gradle/wrapper
           key: gradle-${{ runner.os }}-${{ matrix.cache }}-${{ hashFiles(format('versions/{0}/*.gradle', matrix.files), format('versions/{0}/gradle.properties', matrix.files), format('versions/{0}/gradle/wrapper/gradle-wrapper.properties', matrix.files), 'versions/shared/*.gradle', 'versions/shared-*/*.gradle') }}
           # After a change to a build file, the band starts from its last cache instead of nothing.
           restore-keys: gradle-${{ runner.os }}-${{ matrix.cache }}-
@@ -210,7 +210,7 @@ jobs:
           # is tried again, and the files of the first try are kept, except the Maven files of ForgeGradle 7:
           # it saves an error page as a JAR and would use it again. Only a failed Forge build deletes them, as
           # the job then downloads them again: they are part of the cache it saves.
-          refused='Received status code (429|5[0-9][0-9])|Could not (GET|HEAD|download|get resource) |zip END header not found|was not found in any of the following sources'
+          refused='Received status code (429|5[0-9][0-9])|Could not (GET|HEAD|download|get resource) |zip END header not found|was not found in any of the following sources|Server returned HTTP response code: (429|5[0-9][0-9])|Downloading from .* failed: timeout'
           build() {
             for wait in 30 60 0; do
               if ./gradlew clean build --no-daemon -Dorg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64,JAVA_HOME_21_X64,JAVA_HOME_25_X64 < /dev/null 2>&1 | tee "$RUNNER_TEMP/build.log"; then return 0; fi
@@ -237,7 +237,6 @@ jobs:
         with:
           path: |
             ${{ matrix.gradle }}
-            ~/.gradle/wrapper
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
       - name: Smoke test the release JAR on a real dedicated server
