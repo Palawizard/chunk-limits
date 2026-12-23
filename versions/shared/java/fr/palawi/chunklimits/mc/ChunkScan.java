@@ -28,6 +28,8 @@ import net.minecraft.world.level.entity.EntitySectionStorage;
 
 /** Reads the blocks and entities of a loaded chunk: palette counts, entity sections, positions. */
 final class ChunkScan {
+    private static final int[] NO_RULES = {};
+
     private ChunkScan() {}
 
     /**
@@ -98,24 +100,37 @@ final class ChunkScan {
     }
 
     /**
-     * Counts the entities of a chunk per rule, exemptions left out, and marks each counted one with
-     * {@code state}, so its moves and removals are followed; an entity left out loses its mark.
+     * Counts the entities of a chunk per rule, exemptions left out, and marks each one.
      */
     static int[] countEntities(
             LimitServer state, DimensionCounts<BlockState, EntityType<?>> dimension, ServerLevel level, long chunk) {
         int[] counts = new int[state.counter().rules().size()];
         forEachEntity(level, chunk, entity -> {
-            int[] rules = dimension.entityRules(entity.getType());
-            if (rules.length == 0 || exemption(entity).exempt()) {
-                ((CountedEntity) entity).chunklimits$count(null);
-                return;
-            }
-            ((CountedEntity) entity).chunklimits$count(new EntityCount(state, dimension, rules, chunk));
-            for (int rule : rules) {
+            for (int rule : mark(state, dimension, entity, chunk)) {
                 counts[rule]++;
             }
         });
         return counts;
+    }
+
+    /**
+     * Marks the entity as counted in the chunk by {@code state}, so its moves and removals are followed;
+     * an entity that no rule counts loses its mark.
+     *
+     * @return the rules that count it, not to be changed
+     */
+    static int[] mark(
+            LimitServer state, DimensionCounts<BlockState, EntityType<?>> dimension, Entity entity, long chunk) {
+        int[] rules = countingRules(dimension, entity);
+        ((CountedEntity) entity)
+                .chunklimits$count(rules.length == 0 ? null : new EntityCount(state, dimension, rules, chunk));
+        return rules;
+    }
+
+    /** The rules that count the entity: those of its type, or none when it is exempt (RULE-02). */
+    static int[] countingRules(DimensionCounts<BlockState, EntityType<?>> dimension, Entity entity) {
+        int[] rules = dimension.entityRules(entity.getType());
+        return rules.length == 0 || exemption(entity).exempt() ? NO_RULES : rules;
     }
 
     /** The first entity of the chunk that {@code state} counts for the rule, or null. */
