@@ -4,6 +4,10 @@ All notable changes to Chunk Limits are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-24
+
+First stable release. `/chunklimits show` now outlines the counted mobs themselves.
+
 ### Changed
 
 - `/chunklimits show` outlines the counted mobs and other entities themselves, and the outline follows them as they move. Before, it put a box where each one stood when you ran the command. Only you see it, as before. Blocks keep their boxes. A painting counted by a rule of yours has no outline on the newest Minecraft versions, which draw none on paintings.
@@ -71,7 +75,8 @@ First release, for Minecraft 1.21.1 on NeoForge.
 - Machines from other mods that only drop their inventory when a player breaks them lose it when the mod breaks them.
 - Clients from Minecraft 1.21.6 ask for confirmation before running the commands behind the `[Teleport]` and `[Show]` buttons.
 
-[Unreleased]: https://github.com/Palawizard/chunk-limits/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/Palawizard/chunk-limits/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/Palawizard/chunk-limits/releases/tag/v1.0.0
 [0.3.0]: https://github.com/Palawizard/chunk-limits/releases/tag/v0.3.0
 [0.1.1]: https://github.com/Palawizard/chunk-limits/releases/tag/v0.1.1
 [0.1.0]: https://github.com/Palawizard/chunk-limits/releases/tag/v0.1.0
