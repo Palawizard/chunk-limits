@@ -392,7 +392,6 @@ jobs:
           name: Chunk Limits ${{ github.ref_name }}
           body_path: .github/release-notes/${{ github.ref_name }}.md
           files: release/**/*.jar
-          prerelease: true
           fail_on_unmatched_files: true
           overwrite_files: false
 
@@ -431,7 +430,7 @@ jobs:
           files: release/${{ matrix.artifact }}-*.jar
           name: Chunk Limits ${{ steps.meta.outputs.version }} for ${{ matrix.target }} (${{ matrix.loaderName }})
           version: ${{ steps.meta.outputs.version }}+${{ matrix.target }}-${{ matrix.loader }}
-          version-type: beta
+          version-type: release
           changelog-file: .github/release-notes/${{ github.ref_name }}.md
           loaders: ${{ matrix.loader }}
           game-versions: |
