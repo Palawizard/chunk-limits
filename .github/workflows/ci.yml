@@ -208,14 +208,15 @@ jobs:
           mkdir -p release
           # Maven Central refuses busy runner addresses for a while (429). Only a refused or lost download
           # is tried again, and the files of the first try are kept, except the Maven files of ForgeGradle 7:
-          # it saves an error page as a JAR and would use it again.
+          # it saves an error page as a JAR and would use it again. Only a failed Forge build deletes them, as
+          # the job then downloads them again: they are part of the cache it saves.
           refused='Received status code (429|5[0-9][0-9])|Could not (GET|HEAD|download|get resource) |zip END header not found|was not found in any of the following sources'
           build() {
             for wait in 30 60 0; do
               if ./gradlew clean build --no-daemon -Dorg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64,JAVA_HOME_21_X64,JAVA_HOME_25_X64 < /dev/null 2>&1 | tee "$RUNNER_TEMP/build.log"; then return 0; fi
               if [ "$wait" = 0 ] || ! grep -qE "$refused" "$RUNNER_TEMP/build.log"; then return 1; fi
               echo "::warning::A download was refused, next try in $wait s."
-              rm -rf ~/.gradle/caches/minecraftforge/forgegradle/mavenizer/caches/maven
+              case "$path" in *-forge) rm -rf ~/.gradle/caches/minecraftforge/forgegradle/mavenizer/caches/maven ;; esac
               sleep "$wait"
             done
           }
