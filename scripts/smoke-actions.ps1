@@ -9,8 +9,9 @@
 #   - StaffBot (op level 2, so chunklimits.bypass) and a fake player place a hopper over the limit:
 #     placed;
 #   - cows summoned by command over the limit are let through; PlainBot's cow egg is refused and
-#     given back, and so is a dispenser's, the second refusal folded into a later line; a cow
-#     summoned by a scheduled datapack function is let through;
+#     given back, and so is a dispenser's, the second refusal folded into a later line; a
+#     cow named by its egg, from a dispenser, is let in, and so is a cow summoned by a scheduled
+#     datapack function;
 #   - a mooshroom sheared by a dispenser becomes a cow over the limit, a tadpole grows into a frog
 #     over a limit of 0, and a pig and a villager struck by lightning turn into a zombified piglin
 #     and a witch over limits of 0: the conversions are let through;
@@ -157,6 +158,17 @@ function Invoke-SmokeDenials {
     if ($eggs -notmatch 'has the following block data: 1b?$') { throw "The dispenser did not keep its refused egg: $eggs" }
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'cows' -Count 3
     Write-Host '  cows summoned by command went over the limit, and cow eggs from a player and a dispenser were refused and given back'
+
+    # The cow gets the name of its egg before it is added, so it is exempt (RULE-02).
+    Invoke-SmokeRcon -Command "setblock 4206 200 4012 minecraft:dispenser[facing=up]{Items:[$(Get-SmokeItemNbt $versionSettings 'minecraft:cow_spawn_egg' -Slot 0 -Name 'Clover')]}" -Pattern 'Changed the block' | Out-Null
+    Invoke-SmokeRcon -Command 'setblock 4206 200 4013 minecraft:redstone_block' -Pattern 'Changed the block' | Out-Null
+    $named = "@e[type=minecraft:cow,name=Clover,x=$x0,y=190,z=$z0,dx=16,dy=40,dz=16]"
+    Wait-Smoke -Otherwise 'The named cow of a dispenser egg was not let in over the limit in 15 s.' -Until {
+        (Invoke-SmokeRcon -Command "execute if entity $named") -match '^Test passed'
+    } | Out-Null
+    Invoke-SmokeRcon -Command "kill $named" -Pattern 'Killed' | Out-Null
+    Invoke-SmokeRcon -Command 'fill 4206 200 4012 4206 200 4013 minecraft:air' -Pattern 'Successfully filled' | Out-Null
+    Write-Host '  a cow named by its egg was let in over the limit'
 
     # A scheduled function (New-SmokeCowFunction) runs its commands without a player or the console.
     $seen = @{}
