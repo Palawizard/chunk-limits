@@ -6,41 +6,42 @@ import java.util.Map;
 import java.util.function.BiConsumer;
 
 /**
- * The marker set each player sees (CMD-04): the entity ids sent to that player and the tick the set
- * ends at. A new set replaces the previous one; the caller removes the ids handed back from the
- * player's client.
+ * The marker set each player sees (CMD-04) and the tick it ends at. The caller takes the sets
+ * handed back off the player's client.
  *
  * @param <P> the player key
+ * @param <M> what was sent to the player
  */
-public final class MarkerSets<P> {
-    private static final int[] NONE = new int[0];
+public final class MarkerSets<P, M> {
+    private record Entry<M>(M markers, long endTick) {}
 
-    private record Set(int[] ids, long endTick) {}
+    private final Map<P, Entry<M>> sets = new HashMap<>();
 
-    private final Map<P, Set> sets = new HashMap<>();
-
-    /** Keeps {@code ids} for the player until {@code endTick}; the ids of the previous set, or none. */
-    public int[] replace(P player, int[] ids, long endTick) {
-        Set previous = sets.put(player, new Set(ids.clone(), endTick));
-        return previous == null ? NONE : previous.ids();
+    /** Keeps {@code markers} for the player until {@code endTick}, in place of their previous set. */
+    public void put(P player, M markers, long endTick) {
+        sets.put(player, new Entry<>(markers, endTick));
     }
 
-    /** Drops the player's set ({@code show off}); its ids, or none when there was no set. */
-    public int[] remove(P player) {
-        Set previous = sets.remove(player);
-        return previous == null ? NONE : previous.ids();
+    /** Drops the player's set; what it held, or null when there was no set. */
+    public M remove(P player) {
+        Entry<M> previous = sets.remove(player);
+        return previous == null ? null : previous.markers();
     }
 
-    /** Drops every set that ends at or before {@code tick}, handing each player and its ids. */
-    public void expire(long tick, BiConsumer<P, int[]> removed) {
-        Iterator<Map.Entry<P, Set>> entries = sets.entrySet().iterator();
+    /** Drops every set that ends at or before {@code tick}, handing each player and what it held. */
+    public void expire(long tick, BiConsumer<P, M> removed) {
+        Iterator<Map.Entry<P, Entry<M>>> entries = sets.entrySet().iterator();
         while (entries.hasNext()) {
-            Map.Entry<P, Set> entry = entries.next();
+            Map.Entry<P, Entry<M>> entry = entries.next();
             if (entry.getValue().endTick() <= tick) {
                 entries.remove();
-                removed.accept(entry.getKey(), entry.getValue().ids());
+                removed.accept(entry.getKey(), entry.getValue().markers());
             }
         }
+    }
+
+    public void forEach(BiConsumer<P, M> action) {
+        sets.forEach((player, entry) -> action.accept(player, entry.markers()));
     }
 
     public boolean isEmpty() {

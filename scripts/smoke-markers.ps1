@@ -1,9 +1,9 @@
 # Marker scenarios of the production-JAR smoke test (CMD-04), dot-sourced by smoke-scenarios.ps1 with
 # the same variables; Invoke-SmokeLimits runs them after the removal scenarios of smoke-removals.ps1.
-# StaffBot alone gets a glass box around each of the top 3 hoppers and at 3 cows, plus a label with
-# its text; they go after their lifetime of 3 s, then, with a lifetime of 60 s, when a new show
-# replaces them and on show off. Last,
-# StaffBot sends PlainBot to an incident with execute as: the command node is checked on StaffBot.
+# StaffBot alone gets a glass box around each of the top 3 hoppers and the outline on 3 of the cows,
+# plus a label with its text. The boxes go after their lifetime of 3 s, then, with a lifetime of
+# 60 s, on show off; the outlines when a new show replaces them. Last, StaffBot sends PlainBot to an
+# incident with execute as: the command node is checked on StaffBot.
 # Works on Windows PowerShell 5.1 and on PowerShell 7.
 
 function Get-SmokeMarkerRules {
@@ -68,6 +68,13 @@ function Wait-SmokeMarkersRemoved {
     Wait-SmokeBotLine -Name 'StaffBot' -Offset $Offset -Pattern "(?m)entity remove $ids\r?$" -Seconds $Seconds -Otherwise "StaffBot got no removal of markers $ids after $Seconds s."
 }
 
+function Wait-SmokeSharedFlags {
+    # Waits until the server sent a client these shared flags for an entity, alone in their packet:
+    # value 0 of the entity, of type 0 (a byte), and the end of the list.
+    param([string]$Name, [int]$Offset, [string]$Id, [string]$Flags)
+    Wait-SmokeBotLine -Name $Name -Offset $Offset -Pattern "(?m)entity data $Id 0000${Flags}ff\r?$" -Seconds 5 -Otherwise "$Name did not get the flags $Flags for entity $Id after 5 s."
+}
+
 function Invoke-SmokeMarkers {
     # Chunk 275 240: 5 hoppers over a limit of 2 at rising heights, and 5 cows over 2.
     $x = 4400
@@ -84,11 +91,8 @@ function Invoke-SmokeMarkers {
     for ($i = 0; $i -lt 5; $i++) {
         Invoke-SmokeRcon -Command "setblock $($x + 2 + $i) $(200 + $i) $($z + 4) minecraft:hopper" -Pattern 'Changed the block' | Out-Null
     }
-    $cowSpots = @()
     for ($i = 0; $i -lt 5; $i++) {
-        $cx = $x + 2 + 2 * $i
-        Invoke-SmokeRcon -Command "summon minecraft:cow $cx.5 200 $($z + 10).5 {NoAI:1b}" -Pattern 'Summoned' | Out-Null
-        $cowSpots += "$cx.5 200.0 $($z + 10).5"
+        Invoke-SmokeRcon -Command "summon minecraft:cow $($x + 2 + 2 * $i).5 200 $($z + 10).5 {NoAI:1b}" -Pattern 'Summoned' | Out-Null
     }
     $hoppers = [int](Wait-SmokeLog -Offset $offset -Pattern '\[Chunk Limits\] #(\d+) hoppers 3/2 at minecraft:overworld \d+ \d+ \d+, chunk 275 240').Groups[1].Value
     $cows = [int](Wait-SmokeLog -Offset $offset -Pattern '\[Chunk Limits\] #(\d+) cows 3/2 at minecraft:overworld \d+ \d+ \d+, chunk 275 240').Groups[1].Value
@@ -113,19 +117,48 @@ function Invoke-SmokeMarkers {
         if ($plainText -match "entity add $($marker.Id) ") { throw "PlainBot got marker $($marker.Id), sent to StaffBot only." }
     }
 
-    # Entities: a box at three of the cows; a new show replaces them, and show off removes it. The
-    # lifetime of 60 s keeps their expiry out of these checks.
+    # Entities: the outline on three of the cows, both clients near them. The lifetime of 60 s keeps
+    # the expiry out of these checks.
     Set-SmokeConfig (Get-SmokeMarkerRules -Lifetime 60) | Out-Null
+    $cowType = Get-SmokeProtocolId -Kind entity -Id 'minecraft:cow'
+    $botOffset = (Get-JoinBotLog $serverDir 'StaffBot').Length
+    $plainOffset = (Get-JoinBotLog $serverDir 'PlainBot').Length
+    Move-SmokeBot -Name 'StaffBot' -Position "$($x + 12).5 200.0 $($z + 14).5"
+    Move-SmokeBot -Name 'PlainBot' -Position "$($x + 14).5 200.0 $($z + 14).5"
+    Wait-SmokeBotLine -Name 'StaffBot' -Offset $botOffset -Pattern "(?s)(entity add \d+ type $cowType .*){5}" -Otherwise 'StaffBot did not get the 5 cows after 15 s.'
+    Wait-SmokeBotLine -Name 'PlainBot' -Offset $plainOffset -Pattern "(?s)(entity add \d+ type $cowType .*){5}" -Otherwise 'PlainBot did not get the 5 cows after 15 s.'
+    $seen = Get-SmokeMarkers -Name 'StaffBot' -Offset $botOffset -Type $cowType
     $botOffset = (Get-JoinBotLog $serverDir 'StaffBot').Length
     Send-SmokeBotRun -Name 'StaffBot' -Command "chunklimits show $cows"
-    $cowMarkers = Wait-SmokeMarkers -Answer "Showing 3 of 5 cows of incident #$cows for 60 s [Hide]" -Offset $botOffset -Box $box -Label $label -Boxes 3 -LabelText "#$cows cows 5/2"
-    foreach ($marker in $cowMarkers | Select-Object -First 3) {
-        if ($cowSpots -notcontains $marker.At) { throw "A cow box is at $($marker.At), not at a cow ($($cowSpots -join ', '))." }
-    }
+    $cowLabel = Wait-SmokeMarkers -Answer "Showing 3 of 5 cows of incident #$cows for 60 s [Hide]" -Offset $botOffset -Box $box -Label $label -Boxes 0 -LabelText "#$cows cows 5/2"
+    $text = (Get-JoinBotLog $serverDir 'StaffBot').Substring($botOffset)
+    $outlined = @($seen | Where-Object { $text -match "(?m)entity data $($_.Id) 000040ff\r?$" })
+    if ($outlined.Count -ne 3) { throw "StaffBot got the outline of $($outlined.Count) cow(s), expected 3." }
+    # The team that colours the outline: its members are written as 36 characters of UUID each.
+    $team = [regex]::Match($text, '(?m)team chunklimits\.show method 0 ([0-9a-f]+)\r?$')
+    $members = [regex]::Matches($team.Groups[1].Value, '24(?:(?:3[0-9]|6[1-6]|2d){36})').Count
+    if ($members -ne 3) { throw "The team of the outlines has $members cow(s), expected 3." }
+
+    # The game sends the cow's own flags to both clients when it catches fire: the outline comes back.
+    $burning = $outlined[0]
+    $spot = $burning.At -split ' '
+    $selector = "@e[type=minecraft:cow,limit=1,x=$($spot[0]),y=$($spot[1]),z=$($spot[2]),distance=..0.5]"
+    Invoke-SmokeRcon -Command "data merge entity $selector {HasVisualFire:1b}" -Pattern 'Modified entity data' | Out-Null
+    Wait-SmokeSharedFlags -Name 'PlainBot' -Offset $plainOffset -Id $burning.Id -Flags '01'
+    Wait-SmokeSharedFlags -Name 'StaffBot' -Offset $botOffset -Id $burning.Id -Flags '41'
+
+    # A new show takes the outlines and their team off.
     $botOffset = (Get-JoinBotLog $serverDir 'StaffBot').Length
     Send-SmokeBotRun -Name 'StaffBot' -Command "chunklimits show $hoppers"
     $second = Wait-SmokeMarkers -Answer "Showing 3 of 5 hoppers of incident #$hoppers for 60 s [Hide]" -Offset $botOffset -Box $box -Label $label -Boxes 3 -LabelText "#$hoppers hoppers 5/2"
-    Wait-SmokeMarkersRemoved -Markers $cowMarkers -Offset $botOffset -Seconds 2
+    Wait-SmokeMarkersRemoved -Markers $cowLabel -Offset $botOffset -Seconds 2
+    Wait-SmokeBotLine -Name 'StaffBot' -Offset $botOffset -Pattern 'team chunklimits\.show method 1' -Seconds 2 -Otherwise 'The team of the outlines was not removed after 2 s.'
+    foreach ($cow in $outlined) {
+        $flags = if ($cow -eq $burning) { '01' } else { '00' }
+        Wait-SmokeSharedFlags -Name 'StaffBot' -Offset $botOffset -Id $cow.Id -Flags $flags
+    }
+    $plainText = (Get-JoinBotLog $serverDir 'PlainBot').Substring($plainOffset)
+    if ($plainText -match 'team chunklimits|entity data \d+ 00004') { throw "PlainBot got an outline, sent to StaffBot only: $($matches[0])" }
     $botOffset = (Get-JoinBotLog $serverDir 'StaffBot').Length
     Send-SmokeBotRun -Name 'StaffBot' -Command 'chunklimits show off'
     Wait-JoinBotLog -Name 'StaffBot' -Pattern ([regex]::Escape('chat: [Chunk Limits] Markers removed'))
@@ -137,8 +170,9 @@ function Invoke-SmokeMarkers {
 
     # Brigadier checks a node's requirement on the source that typed the command: StaffBot may send
     # PlainBot, who has no command node, to the incident; PlainBot is the one teleported.
+    $plainOffset = (Get-JoinBotLog $serverDir 'PlainBot').Length
     Send-SmokeBotRun -Name 'StaffBot' -Command "execute as PlainBot run chunklimits tp $hoppers"
-    Wait-JoinBotLog -Name 'PlainBot' -Pattern ('at 44\d\d\.5 \d+\.0 384\d\.5')
+    Wait-JoinBotLog -Name 'PlainBot' -Offset $plainOffset -Pattern ('at 44\d\d\.5 \d+\.0 384\d\.5')
     $position = Invoke-SmokeRcon -Command 'data get entity PlainBot Pos' -Pattern 'entity data'
     $coordinates = [regex]::Match($position, '\[(-?[\d.]+)d, (-?[\d.]+)d, (-?[\d.]+)d\]')
     $px = [int][Math]::Floor([double]::Parse($coordinates.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture))
@@ -146,6 +180,7 @@ function Invoke-SmokeMarkers {
     if ($px -lt $x -or $px -gt $x + 15 -or $pz -lt $z -or $pz -gt $z + 15) { throw "PlainBot was not sent to incident #$hoppers in chunk 275 240: $position" }
     Invoke-SmokeRcon -Command "kill @e[type=minecraft:cow,x=$x,y=190,z=$z,dx=16,dy=30,dz=16]" -Pattern 'Killed' | Out-Null
     Invoke-SmokeRcon -Command "forceload remove $x $z" -Pattern '^Unmarked chunk' | Out-Null
-    Write-Host '  show sent StaffBot alone boxes around the top hoppers and at the cows with a label, removed after their lifetime, by a new show and by show off'
+    Write-Host '  show sent StaffBot alone boxes around the top hoppers with a label, removed after their lifetime and by show off'
+    Write-Host '  show outlined 3 cows for StaffBot alone, again after one caught fire, until a new show'
     Write-Host '  StaffBot sent PlainBot to an incident with execute as, the command node checked on StaffBot'
 }
