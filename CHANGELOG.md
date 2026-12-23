@@ -6,7 +6,7 @@ All notable changes to Chunk Limits are listed here. The format follows [Keep a 
 
 ### Changed
 
-- `/chunklimits show` outlines the counted mobs and other entities themselves, and the outline follows them as they move. Before, it put a box where each one stood when you ran the command. Only you see it, as before. Blocks keep their boxes.
+- `/chunklimits show` outlines the counted mobs and other entities themselves, and the outline follows them as they move. Before, it put a box where each one stood when you ran the command. Only you see it, as before. Blocks keep their boxes. A painting counted by a rule of yours has no outline on the newest Minecraft versions, which draw none on paintings.
 
 ## [0.3.0] - 2026-12-22
 
