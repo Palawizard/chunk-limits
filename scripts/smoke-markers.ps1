@@ -2,8 +2,9 @@
 # the same variables; Invoke-SmokeLimits runs them after the removal scenarios of smoke-removals.ps1.
 # StaffBot alone gets a glass box around each of the top 3 hoppers and the outline on 3 of the cows,
 # plus a label with its text. The boxes go after their lifetime of 3 s, then, with a lifetime of
-# 60 s, on show off; the outlines when a new show replaces them. Last, StaffBot sends PlainBot to an
-# incident with execute as: the command node is checked on StaffBot.
+# 60 s, on show off; the outlines when a new show replaces them and on show off, with one cow killed
+# in between. StaffBot then sends PlainBot to an incident with execute as: the command node is
+# checked on StaffBot. Last, StaffBot leaves the game with outlines on: no later scenario may use it.
 # Works on Windows PowerShell 5.1 and on PowerShell 7.
 
 function Get-SmokeMarkerRules {
@@ -46,8 +47,8 @@ function Wait-SmokeMarkers {
     $glassBytes = ConvertTo-SmokeVarIntHex (Get-SmokeProtocolId -Kind block -Id 'minecraft:glass')
     # The same answer may be earlier in the log: only the part after the offset counts.
     Wait-SmokeBotLine -Name 'StaffBot' -Offset $Offset -Pattern ([regex]::Escape("chat: [Chunk Limits] $Answer")) -Seconds 30 -Otherwise "StaffBot got no '$Answer' after 30 s."
-    $gotBoxes = Get-SmokeMarkers -Name 'StaffBot' -Offset $Offset -Type $Box
-    $gotLabels = Get-SmokeMarkers -Name 'StaffBot' -Offset $Offset -Type $Label
+    $gotBoxes = @(Get-SmokeMarkers -Name 'StaffBot' -Offset $Offset -Type $Box)
+    $gotLabels = @(Get-SmokeMarkers -Name 'StaffBot' -Offset $Offset -Type $Label)
     if ($gotBoxes.Count -ne $Boxes -or $gotLabels.Count -ne 1) {
         throw "StaffBot got $($gotBoxes.Count) box(es) and $($gotLabels.Count) label(s) for '$Answer', expected $Boxes and 1."
     }
@@ -75,15 +76,37 @@ function Wait-SmokeSharedFlags {
     Wait-SmokeBotLine -Name $Name -Offset $Offset -Pattern "(?m)entity data $Id 0000${Flags}ff\r?$" -Seconds 5 -Otherwise "$Name did not get the flags $Flags for entity $Id after 5 s."
 }
 
+function Wait-SmokeOutlines {
+    # Waits for the answer of show, then returns the 3 outlined cows of $Seen. The team that colours
+    # the outlines holds $Members of them: a cow already in a team stays in its own.
+    param([string]$Answer, [int]$Offset, [object[]]$Seen, [int]$Members)
+    Wait-SmokeBotLine -Name 'StaffBot' -Offset $Offset -Pattern ([regex]::Escape("chat: [Chunk Limits] $Answer")) -Seconds 30 -Otherwise "StaffBot got no '$Answer' after 30 s."
+    $text = (Get-JoinBotLog $serverDir 'StaffBot').Substring($Offset)
+    $outlined = @($Seen | Where-Object { $text -match "(?m)entity data $($_.Id) 00004[01]ff\r?$" })
+    if ($outlined.Count -ne 3) { throw "StaffBot got the outline of $($outlined.Count) cow(s), expected 3." }
+    # The team's members are written as the 36 characters of their UUID each.
+    $team = [regex]::Match($text, '(?m)team chunklimits\.show method 0 ([0-9a-f]+)\r?$')
+    $got = [regex]::Matches($team.Groups[1].Value, '24(?:(?:3[0-9]|6[1-6]|2d){36})').Count
+    if ($got -ne $Members) { throw "The team of the outlines has $got cow(s), expected $Members." }
+    return $outlined
+}
+
+function Get-SmokeCowSelector {
+    param([object]$Cow)
+    $spot = $Cow.At -split ' '
+    return "@e[type=minecraft:cow,limit=1,x=$($spot[0]),y=$($spot[1]),z=$($spot[2]),distance=..0.5]"
+}
+
 function Invoke-SmokeMarkers {
     # Chunk 275 240: 5 hoppers over a limit of 2 at rising heights, and 5 cows over 2.
     $x = 4400
     $z = 3840
     # No rule on cows until the wild ones are gone: an incident they opened would still be open.
     Set-SmokeConfig (Get-SmokeCarrierRules -Remove $false) | Out-Null
+    # It ends by dropping the forced chunks of its area, so this one is forced after it.
+    Clear-SmokeWildEntities -X $x -Z $z -Around
     Invoke-SmokeRcon -Command "forceload add $x $z" -Pattern '^Marked chunk' | Out-Null
     Wait-SmokeLoaded @("$x 200 $z")
-    Clear-SmokeWildEntities -X $x -Z $z
     Clear-SmokeWildHoppers -X $x -Z $z
     Set-SmokeConfig (Get-SmokeMarkerRules -Lifetime 3) | Out-Null
     $offset = Get-SmokeLogOffset
@@ -130,35 +153,43 @@ function Invoke-SmokeMarkers {
     $seen = Get-SmokeMarkers -Name 'StaffBot' -Offset $botOffset -Type $cowType
     $botOffset = (Get-JoinBotLog $serverDir 'StaffBot').Length
     Send-SmokeBotRun -Name 'StaffBot' -Command "chunklimits show $cows"
-    $cowLabel = Wait-SmokeMarkers -Answer "Showing 3 of 5 cows of incident #$cows for 60 s [Hide]" -Offset $botOffset -Box $box -Label $label -Boxes 0 -LabelText "#$cows cows 5/2"
-    $text = (Get-JoinBotLog $serverDir 'StaffBot').Substring($botOffset)
-    $outlined = @($seen | Where-Object { $text -match "(?m)entity data $($_.Id) 000040ff\r?$" })
-    if ($outlined.Count -ne 3) { throw "StaffBot got the outline of $($outlined.Count) cow(s), expected 3." }
-    # The team that colours the outline: its members are written as 36 characters of UUID each.
-    $team = [regex]::Match($text, '(?m)team chunklimits\.show method 0 ([0-9a-f]+)\r?$')
-    $members = [regex]::Matches($team.Groups[1].Value, '24(?:(?:3[0-9]|6[1-6]|2d){36})').Count
-    if ($members -ne 3) { throw "The team of the outlines has $members cow(s), expected 3." }
+    $answer = "Showing 3 of 5 cows of incident #$cows for 60 s [Hide]"
+    $cowLabel = Wait-SmokeMarkers -Answer $answer -Offset $botOffset -Box $box -Label $label -Boxes 0 -LabelText "#$cows cows 5/2"
+    $burning, $teamed, $killed = Wait-SmokeOutlines -Answer $answer -Offset $botOffset -Seen $seen -Members 3
 
     # The game sends the cow's own flags to both clients when it catches fire: the outline comes back.
-    $burning = $outlined[0]
-    $spot = $burning.At -split ' '
-    $selector = "@e[type=minecraft:cow,limit=1,x=$($spot[0]),y=$($spot[1]),z=$($spot[2]),distance=..0.5]"
-    Invoke-SmokeRcon -Command "data merge entity $selector {HasVisualFire:1b}" -Pattern 'Modified entity data' | Out-Null
+    Invoke-SmokeRcon -Command "data merge entity $(Get-SmokeCowSelector $burning) {HasVisualFire:1b}" -Pattern 'Modified entity data' | Out-Null
     Wait-SmokeSharedFlags -Name 'PlainBot' -Offset $plainOffset -Id $burning.Id -Flags '01'
     Wait-SmokeSharedFlags -Name 'StaffBot' -Offset $botOffset -Id $burning.Id -Flags '41'
 
-    # A new show takes the outlines and their team off.
+    # A new show replaces the set; a cow that joined a team of the server is outlined and keeps it.
+    Invoke-SmokeRcon -Command 'team add cq_cows' -Pattern 'Created team' | Out-Null
+    Invoke-SmokeRcon -Command "team join cq_cows $(Get-SmokeCowSelector $teamed)" -Pattern 'Added' | Out-Null
+    $botOffset = (Get-JoinBotLog $serverDir 'StaffBot').Length
+    Send-SmokeBotRun -Name 'StaffBot' -Command "chunklimits show $cows"
+    Wait-SmokeOutlines -Answer $answer -Offset $botOffset -Seen $seen -Members 2 | Out-Null
+    Wait-SmokeMarkersRemoved -Markers $cowLabel -Offset $botOffset -Seconds 2
+
+    # An outlined cow dies, then show off takes the outlines and their team off, and none comes back.
+    Invoke-SmokeRcon -Command "kill $(Get-SmokeCowSelector $killed)" -Pattern 'Killed' | Out-Null
+    Wait-SmokeBotLine -Name 'StaffBot' -Offset $botOffset -Pattern "(?m)entity remove (\d+ )*$($killed.Id)( \d+)*\r?$" -Otherwise "StaffBot got no removal of the killed cow after 15 s."
+    Start-Sleep -Seconds 1
+    $botOffset = (Get-JoinBotLog $serverDir 'StaffBot').Length
+    Send-SmokeBotRun -Name 'StaffBot' -Command 'chunklimits show off'
+    Wait-SmokeBotLine -Name 'StaffBot' -Offset $botOffset -Pattern 'team chunklimits\.show method 1' -Otherwise 'The team of the outlines was not removed after 15 s.'
+    $offOffset = $botOffset + (Get-JoinBotLog $serverDir 'StaffBot').Substring($botOffset).IndexOf('team chunklimits.show method 1')
+    Wait-SmokeSharedFlags -Name 'StaffBot' -Offset $offOffset -Id $burning.Id -Flags '01'
+    Wait-SmokeSharedFlags -Name 'StaffBot' -Offset $offOffset -Id $teamed.Id -Flags '00'
+    Start-Sleep -Seconds 1
+    $late = [regex]::Match((Get-JoinBotLog $serverDir 'StaffBot').Substring($offOffset), 'entity data \d+ 00004[0-9a-f]')
+    if ($late.Success) { throw "StaffBot got an outline after show off: $($late.Value)" }
+    $plainText = (Get-JoinBotLog $serverDir 'PlainBot').Substring($plainOffset)
+    if ($plainText -match 'team chunklimits|entity data \d+ 00004') { throw "PlainBot got an outline, sent to StaffBot only: $($matches[0])" }
+
+    # Boxes and show off.
     $botOffset = (Get-JoinBotLog $serverDir 'StaffBot').Length
     Send-SmokeBotRun -Name 'StaffBot' -Command "chunklimits show $hoppers"
     $second = Wait-SmokeMarkers -Answer "Showing 3 of 5 hoppers of incident #$hoppers for 60 s [Hide]" -Offset $botOffset -Box $box -Label $label -Boxes 3 -LabelText "#$hoppers hoppers 5/2"
-    Wait-SmokeMarkersRemoved -Markers $cowLabel -Offset $botOffset -Seconds 2
-    Wait-SmokeBotLine -Name 'StaffBot' -Offset $botOffset -Pattern 'team chunklimits\.show method 1' -Seconds 2 -Otherwise 'The team of the outlines was not removed after 2 s.'
-    foreach ($cow in $outlined) {
-        $flags = if ($cow -eq $burning) { '01' } else { '00' }
-        Wait-SmokeSharedFlags -Name 'StaffBot' -Offset $botOffset -Id $cow.Id -Flags $flags
-    }
-    $plainText = (Get-JoinBotLog $serverDir 'PlainBot').Substring($plainOffset)
-    if ($plainText -match 'team chunklimits|entity data \d+ 00004') { throw "PlainBot got an outline, sent to StaffBot only: $($matches[0])" }
     $botOffset = (Get-JoinBotLog $serverDir 'StaffBot').Length
     Send-SmokeBotRun -Name 'StaffBot' -Command 'chunklimits show off'
     Wait-JoinBotLog -Name 'StaffBot' -Pattern ([regex]::Escape('chat: [Chunk Limits] Markers removed'))
@@ -178,9 +209,23 @@ function Invoke-SmokeMarkers {
     $px = [int][Math]::Floor([double]::Parse($coordinates.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture))
     $pz = [int][Math]::Floor([double]::Parse($coordinates.Groups[3].Value, [Globalization.CultureInfo]::InvariantCulture))
     if ($px -lt $x -or $px -gt $x + 15 -or $pz -lt $z -or $pz -gt $z + 15) { throw "PlainBot was not sent to incident #$hoppers in chunk 275 240: $position" }
+
+    # StaffBot leaves with outlines on: the server goes on ticking.
+    $botOffset = (Get-JoinBotLog $serverDir 'StaffBot').Length
+    Send-SmokeBotRun -Name 'StaffBot' -Command "chunklimits show $cows"
+    Wait-SmokeOutlines -Answer "Showing 3 of 4 cows of incident #$cows for 60 s [Hide]" -Offset $botOffset -Seen $seen -Members 2 | Out-Null
+    $leaveOffset = Get-SmokeLogOffset
+    Invoke-SmokeRcon -Command 'tellraw StaffBot "joinbot:leave"' -Pattern '^$' | Out-Null
+    Assert-JoinBotLeft -Process $script:joinBots['StaffBot'] -WorkDir $serverDir -Name 'StaffBot' -Seconds 15
+    Wait-SmokeLog -Offset $leaveOffset -Pattern 'StaffBot left the game' | Out-Null
+    Start-Sleep -Seconds 1
+    Invoke-SmokeRcon -Command 'chunklimits status' -Pattern 'Chunk Limits' | Out-Null
+
+    Invoke-SmokeRcon -Command 'team remove cq_cows' -Pattern 'Removed team' | Out-Null
     Invoke-SmokeRcon -Command "kill @e[type=minecraft:cow,x=$x,y=190,z=$z,dx=16,dy=30,dz=16]" -Pattern 'Killed' | Out-Null
     Invoke-SmokeRcon -Command "forceload remove $x $z" -Pattern '^Unmarked chunk' | Out-Null
     Write-Host '  show sent StaffBot alone boxes around the top hoppers with a label, removed after their lifetime and by show off'
-    Write-Host '  show outlined 3 cows for StaffBot alone, again after one caught fire, until a new show'
+    Write-Host '  show outlined 3 cows for StaffBot alone, again after one caught fire, one in its own team, one killed, until show off'
+    Write-Host '  the server went on after StaffBot left with outlines on'
     Write-Host '  StaffBot sent PlainBot to an incident with execute as, the command node checked on StaffBot'
 }
