@@ -22,10 +22,10 @@ final class JoinBotWorld {
     private JoinBotWorld() {}
 
     static String addEntity(DataInputStream packet) throws IOException {
-        int id = JoinBot.readVarInt(packet);
+        int id = JoinBotWire.readVarInt(packet);
         packet.readLong();
         packet.readLong();
-        int type = JoinBot.readVarInt(packet);
+        int type = JoinBotWire.readVarInt(packet);
         double x = packet.readDouble();
         double y = packet.readDouble();
         double z = packet.readDouble();
@@ -34,22 +34,22 @@ final class JoinBotWorld {
 
     /** The data values are not decoded, as their layout depends on each value's type: their first bytes, in hex. */
     static String entityData(DataInputStream packet) throws IOException {
-        int id = JoinBot.readVarInt(packet);
+        int id = JoinBotWire.readVarInt(packet);
         return "entity data " + id + " " + HexFormat.of().formatHex(packet.readNBytes(MAX_DATA_BYTES));
     }
 
     static String removeEntities(DataInputStream packet) throws IOException {
-        int count = JoinBot.readVarInt(packet);
+        int count = JoinBotWire.readVarInt(packet);
         StringBuilder line = new StringBuilder("entity remove");
         for (int i = 0; i < count; i++) {
-            line.append(' ').append(JoinBot.readVarInt(packet));
+            line.append(' ').append(JoinBotWire.readVarInt(packet));
         }
         return line.toString();
     }
 
     static String blockUpdate(DataInputStream packet) throws IOException {
         long pos = packet.readLong();
-        int state = JoinBot.readVarInt(packet);
+        int state = JoinBotWire.readVarInt(packet);
         // BlockPos.asLong: 26 bits of x, 26 bits of z, 12 bits of y.
         int x = (int) (pos >> 38);
         int y = (int) (pos << 52 >> 52);
@@ -63,7 +63,7 @@ final class JoinBotWorld {
         int sx = (int) (section >> 42);
         int sy = (int) (section << 44 >> 44);
         int sz = (int) (section << 22 >> 42);
-        int count = JoinBot.readVarInt(packet);
+        int count = JoinBotWire.readVarInt(packet);
         List<String> lines = new ArrayList<>();
         for (int i = 0; i < count; i++) {
             long entry = readVarLong(packet);
@@ -80,7 +80,7 @@ final class JoinBotWorld {
 
     static String containerSetSlot(DataInputStream packet, JoinBotProfile profile) throws IOException {
         int container = packet.readByte();
-        JoinBot.readVarInt(packet);
+        JoinBotWire.readVarInt(packet);
         int slot = packet.readShort();
         Item item = readItem(packet, profile);
         String id = item.count() > 0 ? String.valueOf(item.id()) : "none";
@@ -90,8 +90,8 @@ final class JoinBotWorld {
     /** The non-empty slots as {@code slot:item*count}, up to the first item that cannot be skipped. */
     static String containerSetContent(DataInputStream packet, JoinBotProfile profile) throws IOException {
         int container = packet.readUnsignedByte();
-        int state = JoinBot.readVarInt(packet);
-        int slots = JoinBot.readVarInt(packet);
+        int state = JoinBotWire.readVarInt(packet);
+        int slots = JoinBotWire.readVarInt(packet);
         StringBuilder items = new StringBuilder();
         for (int slot = 0; slot < slots; slot++) {
             Item item = readItem(packet, profile);
@@ -124,20 +124,20 @@ final class JoinBotWorld {
             if (!packet.readBoolean()) {
                 return new Item(0, 0, true);
             }
-            int id = JoinBot.readVarInt(packet);
+            int id = JoinBotWire.readVarInt(packet);
             int count = packet.readByte();
             JoinBotText.skipItemNbt(packet, profile.itemNbtHasName());
             return new Item(id, count, true);
         }
-        int count = JoinBot.readVarInt(packet);
+        int count = JoinBotWire.readVarInt(packet);
         if (count <= 0) {
             return new Item(0, 0, true);
         }
-        int id = JoinBot.readVarInt(packet);
-        int added = JoinBot.readVarInt(packet);
-        int removed = JoinBot.readVarInt(packet);
+        int id = JoinBotWire.readVarInt(packet);
+        int added = JoinBotWire.readVarInt(packet);
+        int removed = JoinBotWire.readVarInt(packet);
         for (int i = 0; added == 0 && i < removed; i++) {
-            JoinBot.readVarInt(packet);
+            JoinBotWire.readVarInt(packet);
         }
         return new Item(id, count, added == 0);
     }
