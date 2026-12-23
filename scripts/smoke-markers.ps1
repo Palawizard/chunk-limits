@@ -192,7 +192,7 @@ function Invoke-SmokeMarkers {
     $second = Wait-SmokeMarkers -Answer "Showing 3 of 5 hoppers of incident #$hoppers for 60 s [Hide]" -Offset $botOffset -Box $box -Label $label -Boxes 3 -LabelText "#$hoppers hoppers 5/2"
     $botOffset = (Get-JoinBotLog $serverDir 'StaffBot').Length
     Send-SmokeBotRun -Name 'StaffBot' -Command 'chunklimits show off'
-    Wait-JoinBotLog -Name 'StaffBot' -Pattern ([regex]::Escape('chat: [Chunk Limits] Markers removed'))
+    Wait-JoinBotLog -Name 'StaffBot' -Offset $botOffset -Pattern ([regex]::Escape('chat: [Chunk Limits] Markers removed'))
     Wait-SmokeMarkersRemoved -Markers $second -Offset $botOffset -Seconds 2
     Send-SmokeBotRun -Name 'StaffBot' -Command 'chunklimits show off'
     Wait-JoinBotLog -Name 'StaffBot' -Pattern ([regex]::Escape('chat: [Chunk Limits] No markers to remove'))
