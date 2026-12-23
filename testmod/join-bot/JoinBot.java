@@ -299,6 +299,8 @@ public final class JoinBot {
             log(JoinBotWorld.entityData(packet));
         } else if (id == profile.id("playRemoveEntities")) {
             log(JoinBotWorld.removeEntities(packet));
+        } else if (id == profile.id("playSetPlayerTeam")) {
+            log(JoinBotWorld.team(packet));
         } else if (id == profile.id("playBlockUpdate")) {
             log(JoinBotWorld.blockUpdate(packet));
         } else if (id == profile.id("playSectionBlocksUpdate")) {

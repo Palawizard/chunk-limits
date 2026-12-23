@@ -52,6 +52,7 @@ record JoinBotProfile(int protocol, Map<String, Integer> ids) {
             playSectionBlocksUpdate            67  69  71  73  73  78  78  77  77  77  82  82  84  84  86
             playSetActionBarText               70  72  74  76  76  81  81  80  80  80  85  85  87  87  89
             playSetEntityData                  82  84  86  88  88  93  93  92  92  92  97  97  99  99 101
+            playSetPlayerTeam                  90  92  94  96  96 103 103 102 102 102 107 107 109 109 111
             playStartConfiguration              - 101 103 105 105 112 112 111 111 111 116 116 118 118 120
             playSystemChat                    100 103 105 108 108 115 115 114 114 114 119 119 121 121 124
             playAcceptTeleportationOut          0   0   0   0   0   0   0   0   0   0   0   0   0   0   0

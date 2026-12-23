@@ -11,7 +11,7 @@
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 <p align="center">
-  <img src="docs/assets/show.png" alt="Gold boxes on the cows of a chunk over its farm-animals limit, drawn by /chunklimits show" width="820">
+  <img src="docs/assets/show.png" alt="Gold outlines on cows of a chunk over its farm-animals limit, drawn by /chunklimits show" width="820">
 </p>
 
 Chunk Limits is a server-side Minecraft mod that limits entities and blocks per chunk, from mobs and item frames to hoppers and spawners. Farms and builds that pile hundreds of animals, hoppers or spawners into one chunk slow a server down. The mod counts entities and blocks per chunk against limits you set, and tells staff when a chunk goes over one, with the coordinates and a button that teleports them there.
