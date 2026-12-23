@@ -115,11 +115,9 @@ function Invoke-SmokeRemovals {
     # the level cannot break a source.
     $end = 'execute in minecraft:the_end'
     Invoke-SmokeRcon -Command "$end run forceload add 1000 1000" -Pattern '^Marked chunk' | Out-Null
-    $deadline = (Get-Date).AddSeconds(60)
-    while ((Invoke-SmokeRcon -Command "$end if loaded 1000 64 1000") -notmatch '^Test passed') {
-        if ((Get-Date) -gt $deadline) { throw 'The End chunk at 1000 1000 is not loaded after 60 s.' }
-        Start-Sleep -Milliseconds 500
-    }
+    Wait-Smoke -Seconds 60 -Otherwise 'The End chunk at 1000 1000 is not loaded after 60 s.' -Until {
+        (Invoke-SmokeRcon -Command "$end if loaded 1000 64 1000") -match '^Test passed'
+    } | Out-Null
     Invoke-SmokeRcon -Command "$end run fill 1000 63 1000 1005 64 1002 minecraft:stone" -Pattern 'Successfully filled' | Out-Null
     $waterOffset = Get-SmokeLogOffset
     Invoke-SmokeRcon -Command "$end run fill 1001 64 1001 1004 64 1001 minecraft:water" -Pattern 'Successfully filled' | Out-Null
@@ -165,14 +163,14 @@ function Invoke-SmokeRemovals {
     for ($x = $x0; $x -le $x0 + 7; $x++) { Assert-SmokeBlock -X $x -Y 201 -Z ($z0 + 15) -Block 'minecraft:air' }
     Assert-SmokeBlock -X ($x0 + 8) -Y 201 -Z ($z0 + 11) -Block 'minecraft:air'
 
-    $deadline = (Get-Date).AddSeconds(15)
     # All the drops at once, since they scatter; the ground hoppers are left out, with the nether star of
     # the wither. The cows drop no loot.
     $expected = 'items minecraft:chest_minecart=1 minecraft:diamond=5 minecraft:glass=8 minecraft:hopper=8 minecraft:iron_ingot=24 minecraft:iron_sword=1'
-    while (($items = Get-SmokeGroundItems -From "$($from[0]) 199 $($z0 + 3)" -To "$($to[0]) 203 $($to[1])") -ne $expected) {
-        if ((Get-Date) -gt $deadline) { throw "The removals dropped '$items', expected '$expected'." }
-        Start-Sleep -Milliseconds 500
-    }
+    $seen = @{}
+    Wait-Smoke -Otherwise { "The removals dropped '$($seen.Items)', expected '$expected'." } -Until {
+        $seen.Items = Get-SmokeGroundItems -From "$($from[0]) 199 $($z0 + 3)" -To "$($to[0]) 203 $($to[1])"
+        $seen.Items -eq $expected
+    } | Out-Null
     $staff = (Get-JoinBotLog $serverDir 'StaffBot').Substring($staffOffset)
     foreach ($pattern in 'hoppers 32/32: broke 8 blocks at', 'glass 32/32: broke 8 blocks at', 'cows 30/30: removed 10 entities at', 'minecarts 0/0: removed 1 entity at', 'zombies 0/0: removed 1 entity at') {
         if ($staff -notmatch "chat: \[Chunk Limits\] #\d+ $pattern") { throw "StaffBot got no '$pattern' line." }
@@ -226,11 +224,11 @@ function Invoke-SmokeRemovals {
     Assert-SmokeBlock -X ($x0 + 13) -Y 201 -Z ($z0 + 13) -Block 'minecraft:air'
     # The game skips the removal of the block entity when the hopper throws while dropping.
     Invoke-SmokeRcon -Command "data get block $($x0 + 13) 201 $($z0 + 13)" -Pattern 'not a block entity' | Out-Null
-    $deadline = (Get-Date).AddSeconds(15)
-    while (($items = Get-SmokeGroundItems -From "$($x0 + 12) 199 $($z0 + 12)" -To "$($x0 + 14) 203 $($z0 + 14)") -ne 'items minecraft:hopper=1') {
-        if ((Get-Date) -gt $deadline) { throw "The hopper that threw dropped '$items', expected its own item." }
-        Start-Sleep -Milliseconds 500
-    }
+    $seen = @{}
+    Wait-Smoke -Otherwise { "The hopper that threw dropped '$($seen.Items)', expected its own item." } -Until {
+        $seen.Items = Get-SmokeGroundItems -From "$($x0 + 12) 199 $($z0 + 12)" -To "$($x0 + 14) 203 $($z0 + 14)"
+        $seen.Items -eq 'items minecraft:hopper=1'
+    } | Out-Null
     # Two more passes, 2 s apart, pass over the zombie.
     Start-Sleep -Seconds 5
     $tries = [regex]::Matches((Get-ServerLogText $serverDir).Substring($offset), [regex]::Escape($zombieLine)).Count
@@ -273,11 +271,11 @@ function Add-SmokeFramedMaps {
         $x, $z = $frame -split ' '
         Invoke-SmokeRcon -Command "cqtest framemap @e[type=minecraft:item_frame,x=$x.5,y=200,z=$z.5,distance=..1,limit=1]" -Pattern '^framemap set' | Out-Null
     }
-    $deadline = (Get-Date).AddSeconds(10)
-    while (($markers = Invoke-SmokeRcon -Command 'cqtest mapmarkers' -Pattern '^mapmarkers \d') -ne "mapmarkers $($Frames.Count)") {
-        if ((Get-Date) -gt $deadline) { throw "The framed maps show '$markers', expected $($Frames.Count)." }
-        Start-Sleep -Milliseconds 250
-    }
+    $seen = @{}
+    Wait-Smoke -Seconds 10 -Milliseconds 250 -Otherwise { "The framed maps show '$($seen.Markers)', expected $($Frames.Count)." } -Until {
+        $seen.Markers = Invoke-SmokeRcon -Command 'cqtest mapmarkers' -Pattern '^mapmarkers \d'
+        $seen.Markers -eq "mapmarkers $($Frames.Count)"
+    } | Out-Null
 }
 
 function Invoke-SmokeCarrierRemovals {

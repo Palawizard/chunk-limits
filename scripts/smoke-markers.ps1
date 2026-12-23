@@ -45,11 +45,7 @@ function Wait-SmokeMarkers {
     $labelBytes = -join ([System.Text.Encoding]::UTF8.GetBytes($LabelText) | ForEach-Object { $_.ToString('x2') })
     $glassBytes = ConvertTo-SmokeVarIntHex (Get-SmokeProtocolId -Kind block -Id 'minecraft:glass')
     # The same answer may be earlier in the log: only the part after the offset counts.
-    $deadline = (Get-Date).AddSeconds(30)
-    while ((Get-JoinBotLog $serverDir 'StaffBot').Substring($Offset) -notmatch [regex]::Escape("chat: [Chunk Limits] $Answer")) {
-        if ((Get-Date) -gt $deadline) { throw "StaffBot got no '$Answer' after 30 s." }
-        Start-Sleep -Milliseconds 250
-    }
+    Wait-SmokeBotLine -Name 'StaffBot' -Offset $Offset -Pattern ([regex]::Escape("chat: [Chunk Limits] $Answer")) -Seconds 30 -Otherwise "StaffBot got no '$Answer' after 30 s."
     $gotBoxes = Get-SmokeMarkers -Name 'StaffBot' -Offset $Offset -Type $Box
     $gotLabels = Get-SmokeMarkers -Name 'StaffBot' -Offset $Offset -Type $Label
     if ($gotBoxes.Count -ne $Boxes -or $gotLabels.Count -ne 1) {
@@ -69,11 +65,7 @@ function Wait-SmokeMarkersRemoved {
     # Waits for the removal of the markers in StaffBot's log after $Offset.
     param([object[]]$Markers, [int]$Offset, [int]$Seconds = 10)
     $ids = ($Markers | ForEach-Object { $_.Id }) -join ' '
-    $deadline = (Get-Date).AddSeconds($Seconds)
-    while ((Get-JoinBotLog $serverDir 'StaffBot').Substring($Offset) -notmatch "(?m)entity remove $ids\r?$") {
-        if ((Get-Date) -gt $deadline) { throw "StaffBot got no removal of markers $ids after $Seconds s." }
-        Start-Sleep -Milliseconds 250
-    }
+    Wait-SmokeBotLine -Name 'StaffBot' -Offset $Offset -Pattern "(?m)entity remove $ids\r?$" -Seconds $Seconds -Otherwise "StaffBot got no removal of markers $ids after $Seconds s."
 }
 
 function Invoke-SmokeMarkers {

@@ -48,63 +48,6 @@ $denyRules = @'
 }
 '@
 
-function Move-SmokeBot {
-    # Teleports a client and waits until the server accepts its item uses again; the position as the
-    # client logs it, one decimal each. The yaw sets the way it faces: 0 south, -90 east.
-    param([string]$Name, [string]$Position, [int]$Yaw = 0)
-    $botOffset = (Get-JoinBotLog $serverDir $Name).Length
-    Invoke-SmokeRcon -Command "tp $Name $Position $Yaw 0" -Pattern 'Teleported' | Out-Null
-    $at = "at {0} {1} {2}" -f (($Position -split ' ') | ForEach-Object { [regex]::Escape("$_") })
-    $deadline = (Get-Date).AddSeconds(30)
-    while ((Get-JoinBotLog $serverDir $Name).Substring($botOffset) -notmatch $at) {
-        if ((Get-Date) -gt $deadline) { throw "The join bot $Name was not teleported to $Position in 30 s." }
-        Start-Sleep -Milliseconds 250
-    }
-    Wait-JoinBotSettled -Name $Name
-}
-
-function Send-SmokeBotUse {
-    param([string]$Name, [int]$X, [int]$Y, [int]$Z)
-    Invoke-SmokeRcon -Command "tellraw $Name `"joinbot:use-item-on $X $Y $Z`"" -Pattern '^$' | Out-Null
-}
-
-function Send-SmokeBotUseOnEntity {
-    # Uses the item in the client's hand on an entity it was told of after $Offset of its log, found by its
-    # type and where it was added ("x y z", one decimal each).
-    param([string]$Name, [int]$Offset, [string]$Type, [string]$At)
-    $typeId = Get-SmokeProtocolId -Kind entity -Id $Type
-    $pattern = "(?m)entity add (\d+) type $typeId at $([regex]::Escape($At))\r?$"
-    $deadline = (Get-Date).AddSeconds(15)
-    while (-not ($entity = [regex]::Match((Get-JoinBotLog $serverDir $Name).Substring($Offset), $pattern)).Success) {
-        if ((Get-Date) -gt $deadline) { throw "$Name was told of no $Type at $At in 15 s." }
-        Start-Sleep -Milliseconds 250
-    }
-    Invoke-SmokeRcon -Command "tellraw $Name `"joinbot:use-item-on-entity $($entity.Groups[1].Value)`"" -Pattern '^$' | Out-Null
-}
-
-function Assert-SmokeBlock {
-    param([int]$X, [int]$Y, [int]$Z, [string]$Block)
-    $answer = Invoke-SmokeRcon -Command "execute if block $X $Y $Z $Block" -Pattern '^Test (passed|failed)'
-    if ($answer -notmatch '^Test passed') { throw "The block at $X $Y $Z is not $Block." }
-}
-
-function Assert-SmokeHolds {
-    # clear with a count of 0 only counts the items.
-    param([string]$Name, [string]$Item, [int]$Count)
-    $answer = Invoke-SmokeRcon -Command "clear $Name $Item 0"
-    if ($answer -notmatch "Found $Count matching item") { throw "$Name does not hold $Count $Item`: $answer" }
-}
-
-function Wait-SmokeBotLine {
-    # What the server sent reaches the log of the client a little after the server's own answers.
-    param([int]$Offset, [string]$Pattern, [string]$Otherwise)
-    $deadline = (Get-Date).AddSeconds(15)
-    while ((Get-JoinBotLog $serverDir 'PlainBot').Substring($Offset) -notmatch $Pattern) {
-        if ((Get-Date) -gt $deadline) { throw $Otherwise }
-        Start-Sleep -Milliseconds 250
-    }
-}
-
 function New-SmokeCowFunction {
     # For Invoke-SmokeDenials, but before any client joins: Forge for 1.20.6 can drop a player when the
     # game's reload sends the recipes to two of them at once (Ingredient.getItems is not thread safe).
@@ -206,11 +149,9 @@ function Invoke-SmokeDenials {
     Invoke-SmokeRcon -Command "setblock 4206 200 4006 minecraft:dispenser[facing=up]{Items:[$(Get-SmokeItemNbt $versionSettings 'minecraft:cow_spawn_egg' -Slot 0)]}" -Pattern 'Changed the block' | Out-Null
     Invoke-SmokeRcon -Command 'setblock 4206 200 4007 minecraft:redstone_block' -Pattern 'Changed the block' | Out-Null
     $lines = "Refused 1 cows in $([regex]::Escape($chunk))"
-    $deadline = (Get-Date).AddSeconds(15)
-    while ([regex]::Matches((Get-ServerLogText $serverDir).Substring($offset), $lines).Count -lt 2) {
-        if ((Get-Date) -gt $deadline) { throw 'The dispenser cow egg was not refused in 15 s.' }
-        Start-Sleep -Milliseconds 500
-    }
+    Wait-Smoke -Otherwise 'The dispenser cow egg was not refused in 15 s.' -Until {
+        [regex]::Matches((Get-ServerLogText $serverDir).Substring($offset), $lines).Count -ge 2
+    } | Out-Null
     $countField = if ($versionSettings.ItemComponents) { 'count' } else { 'Count' }
     $eggs = Invoke-SmokeRcon -Command "data get block 4206 200 4006 Items[0].$countField"
     if ($eggs -notmatch 'has the following block data: 1b?$') { throw "The dispenser did not keep its refused egg: $eggs" }
@@ -218,11 +159,11 @@ function Invoke-SmokeDenials {
     Write-Host '  cows summoned by command went over the limit, and cow eggs from a player and a dispenser were refused and given back'
 
     # A scheduled function (New-SmokeCowFunction) runs its commands without a player or the console.
-    $deadline = (Get-Date).AddSeconds(15)
-    while (($answer = Invoke-SmokeRcon -Command 'schedule function chunklimits_smoke:cow 1t') -notmatch '^Scheduled function') {
-        if ((Get-Date) -gt $deadline) { throw "The smoke function was not scheduled in 15 s: $answer" }
-        Start-Sleep -Milliseconds 500
-    }
+    $seen = @{}
+    Wait-Smoke -Otherwise { "The smoke function was not scheduled in 15 s: $($seen.Answer)" } -Until {
+        $seen.Answer = Invoke-SmokeRcon -Command 'schedule function chunklimits_smoke:cow 1t'
+        $seen.Answer -match '^Scheduled function'
+    } | Out-Null
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'cows' -Count 4
     Invoke-SmokeRcon -Command 'kill @e[tag=cq_function]' -Pattern 'Killed' | Out-Null
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'cows' -Count 3
@@ -312,17 +253,6 @@ $sourceRules = $sourceRules.Replace('"minecraft:boat"', "`"minecraft:$(Get-Smoke
 if (-not $versionSettings.TrialSpawner) { $sourceRules = $sourceRules -replace '(?m)^.*"breezes".*\r?\n', '' }
 if (-not $versionSettings.DriedGhast) { $sourceRules = $sourceRules -replace '(?m)^.*"ghastlings".*\r?\n', '' }
 if (-not $versionSettings.CopperGolem) { $sourceRules = $sourceRules -replace '(?m)^.*"coppers".*\r?\n', '' }
-
-function Wait-SmokeRefusal {
-    # Waits for a refusal line of the rule in the chunk after $Offset.
-    param([string]$Rule, [string]$Chunk, [int]$Offset, [string]$What, [int]$Seconds = 20)
-    $line = "Refused \d+ $Rule in $([regex]::Escape($Chunk))"
-    $deadline = (Get-Date).AddSeconds($Seconds)
-    while ((Get-ServerLogText $serverDir).Substring($Offset) -notmatch $line) {
-        if ((Get-Date) -gt $deadline) { throw "No refusal of $What in $Seconds s." }
-        Start-Sleep -Milliseconds 500
-    }
-}
 
 function Invoke-SmokeDenialSources {
     # In the chunk of Invoke-SmokeDenials, its 3 cows over the limit of 2, with PlainBot at 4200 4008.
@@ -451,11 +381,7 @@ function Invoke-SmokeReloadCooldown {
         # A player gets one action bar message in two seconds.
         Start-Sleep -Seconds 3
         Send-SmokeBotUse -Name 'PlainBot' -X 4200 -Y 199 -Z 4010
-        $deadline = (Get-Date).AddSeconds(15)
-        while ((Get-JoinBotLog $serverDir 'PlainBot').Substring($plainOffset) -notmatch 'actionbar: block\.minecraft\.lodestone limit reached in this chunk \(0\)') {
-            if ((Get-Date) -gt $deadline) { throw "The lodestone of round $round was not refused in 15 s." }
-            Start-Sleep -Milliseconds 250
-        }
+        Wait-SmokeBotLine -Offset $plainOffset -Pattern 'actionbar: block\.minecraft\.lodestone limit reached in this chunk \(0\)' -Otherwise "The lodestone of round $round was not refused in 15 s."
         if ($round -eq 1) {
             Wait-JoinBotLog -Name 'StaffBot' -Pattern "chat: $staffLine"
             Wait-SmokeLog -Offset $offset -Pattern $refused | Out-Null
@@ -490,15 +416,12 @@ function Invoke-SmokeVillage {
     Invoke-SmokeRcon -Command "forceload add $area" -Pattern '^Marked .+ chunks' | Out-Null
     try {
         $box = "x=$($vx - 80),y=-64,z=$($vz - 80),dx=160,dy=400,dz=160"
-        $deadline = (Get-Date).AddSeconds(90)
-        while ($true) {
+        Wait-Smoke -Seconds 90 -Milliseconds 1000 -Otherwise "The village at $vx $vz has no villager or zombie villager 90 s after forceload add." -Until {
             $answers = foreach ($type in 'villager', 'zombie_villager') {
                 Invoke-SmokeRcon -Command "execute if entity @e[type=minecraft:$type,$box]" -Pattern '^Test (passed|failed)'
             }
-            if ($answers -match '^Test passed') { break }
-            if ((Get-Date) -gt $deadline) { throw "The village at $vx $vz has no villager or zombie villager 90 s after forceload add." }
-            Start-Sleep -Seconds 1
-        }
+            @($answers -match '^Test passed').Count -gt 0
+        } | Out-Null
         Wait-SmokeLog -Offset $offset -Pattern '\[Chunk Limits\] #\d+ villagers \d+/0 at minecraft:overworld' -Seconds 30 | Out-Null
         if ((Get-ServerLogText $serverDir).Substring($offset) -match 'Refused \d+ villagers') { throw "World generation had villagers refused: $($matches[0])" }
     } finally {

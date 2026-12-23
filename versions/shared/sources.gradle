@@ -105,7 +105,7 @@ ext.testmodResources = generate('testmodResources', testmodRoot, new File(testmo
 def mixinPackage = 'fr/palawi/chunklimits/mixin/'
 // The Mixin of Forge 26.x knows no level above JAVA_21, which reads the newer classes as well, and the one of
 // Forge 1.20.6 none above JAVA_18: its band sets the level.
-def mixinLevel = project.findProperty('mixin_level') ?: "JAVA_${Math.min(project.java_release.toInteger(), 21)}"
+def mixinLevel = project.findProperty('mixin_level') ?: "JAVA_${Math.min(project.javaRelease, 21)}"
 def mixinConfig = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(
         [required: true, minVersion: '0.8', package: 'fr.palawi.chunklimits.mixin', compatibilityLevel: mixinLevel]
                 + (project.hasProperty('mixin_refmap') ? [refmap: project.mixin_refmap] : [:])

@@ -31,7 +31,7 @@ A `removed.txt` in a `since` folder lists the files that version drops; a line t
 
 To read the code of one band as it is compiled, build it and open `build/generated/`. An edit goes in the layer, not there.
 
-`band.gradle` finds the band in `version-matrix.json` by its Minecraft version and generates `BandInfo`, the band id and loader, which the entrypoint logs.
+`band.gradle` finds the band in `version-matrix.json` by its Minecraft version, takes from it the Java version to compile for and the Minecraft range the JAR declares, and generates `BandInfo`, the band id and loader, which the entrypoint logs.
 
 ## Packages
 

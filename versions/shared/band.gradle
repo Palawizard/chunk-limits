@@ -5,13 +5,26 @@ def rootProps = new Properties()
 rootProject.file('../../gradle.properties').withInputStream { rootProps.load(it) }
 rootProps.each { key, value -> project.ext.set(key, value) }
 
-def javaRelease = project.java_release.toInteger()
-
 def matrix = new groovy.json.JsonSlurper().parse(rootProject.file('../version-matrix.json'))
 def band = matrix.bands.find { it.compileTarget == project.minecraft_version }
 if (band == null) {
     throw new GradleException("versions/version-matrix.json has no band for Minecraft ${project.minecraft_version}.")
 }
+def loader = band.loaders[project.loader_name]
+if (loader == null) {
+    throw new GradleException("versions/version-matrix.json has no ${project.loader_name} for Minecraft ${project.minecraft_version}.")
+}
+
+// Read by sources.gradle too.
+ext.javaRelease = band.java
+
+// The Minecraft patches the JAR declares, those of "patches" and the one it compiles against, as a Maven
+// range or as Fabric writes it. scripts/check-release-artifacts.ps1 checks the range in the JAR.
+def patches = (loader.patches ?: [:]).keySet() + band.compileTarget
+def fabric = project.loader_name == 'fabric'
+def minecraftRange = patches.size() == 1
+        ? (fabric ? patches.first() : "[${patches.first()}]")
+        : (fabric ? ">=${patches.first()} <=${patches.last()}" : "[${patches.first()},${patches.last()}]")
 
 version = project.mod_version
 group = project.mod_group
@@ -105,7 +118,7 @@ def metadataProperties = [
         mod_license            : project.mod_license,
         mod_authors            : project.mod_authors,
         mod_description        : project.mod_description,
-        minecraft_version_range: project.minecraft_version_range,
+        minecraft_version_range: minecraftRange.toString(),
         loader_version_range   : project.loader_version_range
 ]
 

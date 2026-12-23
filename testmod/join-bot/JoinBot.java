@@ -1,10 +1,7 @@
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.EOFException;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
@@ -13,8 +10,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.zip.DataFormatException;
-import java.util.zip.Deflater;
-import java.util.zip.Inflater;
 
 /**
  * Dev-only headless client for the smoke tests: logs in to an offline-mode server as a vanilla
@@ -23,7 +18,7 @@ import java.util.zip.Inflater;
  * action bar with their click and hover events ({@link JoinBotText}), entities added and removed,
  * block and inventory slot updates ({@link JoinBotWorld}). A system message can ask it to use its
  * held item, to run a command as this player or to leave before the end of its stay. It reports
- * how the join ended and never ships in a mod JAR.
+ * how the join ended and never ships in a mod JAR. {@link JoinBotWire} reads and writes the packets.
  * Packet ids and layouts come from each version's decompiled sources and data reports (see
  * {@link JoinBotProfile}).
  *
@@ -37,7 +32,6 @@ public final class JoinBot {
     private static final int EXIT_USAGE = 2;
     private static final int EXIT_DISCONNECTED = 3;
     private static final int EXIT_ERROR = 4;
-    private static final int MAX_PACKET = 8 * 1024 * 1024;
     private static final String USE_ITEM_REQUEST = "joinbot:use-item-below";
     private static final String USE_ITEM_ON_REQUEST = "joinbot:use-item-on ";
     private static final String USE_ITEM_ON_ENTITY_REQUEST = "joinbot:use-item-on-entity ";
@@ -58,9 +52,7 @@ public final class JoinBot {
     private final long staySeconds;
     private final long timeoutSeconds;
 
-    private DataInputStream in;
-    private OutputStream out;
-    private int compressionThreshold = -1;
+    private JoinBotWire wire;
     private Phase phase = Phase.LOGIN;
     private boolean joined;
     private boolean leaveRequested;
@@ -130,8 +122,7 @@ public final class JoinBot {
         long leaveAt = Long.MAX_VALUE;
         try (Socket socket = new Socket()) {
             socket.connect(new InetSocketAddress(host, port), 10_000);
-            in = new DataInputStream(socket.getInputStream());
-            out = socket.getOutputStream();
+            wire = new JoinBotWire(socket.getInputStream(), socket.getOutputStream());
             sendHandshakeAndHello();
             while (true) {
                 long now = System.currentTimeMillis();
@@ -156,7 +147,7 @@ public final class JoinBot {
                 int first;
                 socket.setSoTimeout(1000);
                 try {
-                    first = in.read();
+                    first = wire.readFirstByte();
                 } catch (SocketTimeoutException e) {
                     continue;
                 }
@@ -164,7 +155,7 @@ public final class JoinBot {
                     throw new EOFException();
                 }
                 socket.setSoTimeout(30_000);
-                byte[] packet = readPacket(first);
+                byte[] packet = wire.readPacket(first);
                 Integer result;
                 try {
                     result = handle(new DataInputStream(new ByteArrayInputStream(packet)));
@@ -190,21 +181,21 @@ public final class JoinBot {
     }
 
     private void sendHandshakeAndHello() throws IOException {
-        Buf handshake = new Buf(0);
+        JoinBotWire.Packet handshake = new JoinBotWire.Packet(0);
         handshake.varInt(profile.protocol()).string(host).u16(port).varInt(2);
-        send(handshake);
+        wire.send(handshake);
         UUID offlineId = UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8));
-        Buf hello = new Buf(0).string(name);
+        JoinBotWire.Packet hello = new JoinBotWire.Packet(0).string(name);
         if (!profile.configurationPhase()) {
             // The UUID is optional: true says that it follows.
             hello.bool(true);
         }
         hello.uuid(offlineId);
-        send(hello);
+        wire.send(hello);
     }
 
     private Integer handle(DataInputStream packet) throws IOException {
-        int id = readVarInt(packet);
+        int id = JoinBotWire.readVarInt(packet);
         switch (phase) {
             case LOGIN -> {
                 return handleLogin(id, packet);
@@ -220,26 +211,27 @@ public final class JoinBot {
 
     private Integer handleLogin(int id, DataInputStream packet) throws IOException {
         if (id == profile.id("loginDisconnect")) {
-            return disconnected(readString(packet));
+            return disconnected(JoinBotWire.readString(packet));
         } else if (id == profile.id("loginCompression")) {
-            compressionThreshold = readVarInt(packet);
-            log("compression threshold " + compressionThreshold);
+            int threshold = JoinBotWire.readVarInt(packet);
+            wire.compressFrom(threshold);
+            log("compression threshold " + threshold);
         } else if (id == profile.id("loginCustomQuery")) {
-            int transaction = readVarInt(packet);
-            log("login query " + readString(packet) + " answered as not understood");
-            send(new Buf(profile.id("loginCustomQueryAnswer"))
+            int transaction = JoinBotWire.readVarInt(packet);
+            log("login query " + JoinBotWire.readString(packet) + " answered as not understood");
+            wire.send(new JoinBotWire.Packet(profile.id("loginCustomQueryAnswer"))
                     .varInt(transaction)
                     .bool(false));
         } else if (id == profile.id("loginCookieRequest")) {
-            send(new Buf(profile.id("loginCookieResponse"))
-                    .string(readString(packet))
+            wire.send(new JoinBotWire.Packet(profile.id("loginCookieResponse"))
+                    .string(JoinBotWire.readString(packet))
                     .bool(false));
         } else if (id == profile.id("loginSuccess")) {
             log("login accepted");
             if (profile.configurationPhase()) {
-                send(new Buf(profile.id("loginAcknowledged")));
+                wire.send(new JoinBotWire.Packet(profile.id("loginAcknowledged")));
                 phase = Phase.CONFIGURATION;
-                send(clientInformation(profile.id("cfgClientInformationOut")));
+                wire.send(clientInformation(profile.id("cfgClientInformationOut")));
             } else {
                 phase = Phase.PLAY;
             }
@@ -253,20 +245,20 @@ public final class JoinBot {
         if (id == profile.id("cfgDisconnect")) {
             return disconnected(readText(packet).plain());
         } else if (id == profile.id("cfgKeepAlive")) {
-            send(new Buf(profile.id("cfgKeepAliveOut")).i64(packet.readLong()));
+            wire.send(new JoinBotWire.Packet(profile.id("cfgKeepAliveOut")).i64(packet.readLong()));
         } else if (id == profile.id("cfgPing")) {
-            send(new Buf(profile.id("cfgPongOut")).i32(packet.readInt()));
+            wire.send(new JoinBotWire.Packet(profile.id("cfgPongOut")).i32(packet.readInt()));
         } else if (id == profile.id("cfgSelectKnownPacks")) {
-            send(new Buf(profile.id("cfgSelectKnownPacksOut")).varInt(0));
+            wire.send(new JoinBotWire.Packet(profile.id("cfgSelectKnownPacksOut")).varInt(0));
         } else if (id == profile.id("cfgCodeOfConduct")) {
-            send(new Buf(profile.id("cfgAcceptCodeOfConductOut")));
+            wire.send(new JoinBotWire.Packet(profile.id("cfgAcceptCodeOfConductOut")));
         } else if (id == profile.id("cfgCookieRequest")) {
-            send(new Buf(profile.id("cfgCookieResponseOut"))
-                    .string(readString(packet))
+            wire.send(new JoinBotWire.Packet(profile.id("cfgCookieResponseOut"))
+                    .string(JoinBotWire.readString(packet))
                     .bool(false));
         } else if (id == profile.id("cfgFinish")) {
             log("configuration finished");
-            send(new Buf(profile.id("cfgFinishOut")));
+            wire.send(new JoinBotWire.Packet(profile.id("cfgFinishOut")));
             phase = Phase.PLAY;
         }
         return null;
@@ -276,9 +268,9 @@ public final class JoinBot {
         if (id == profile.id("playDisconnect")) {
             return disconnected(readText(packet).plain());
         } else if (id == profile.id("playKeepAlive")) {
-            send(new Buf(profile.id("playKeepAliveOut")).i64(packet.readLong()));
+            wire.send(new JoinBotWire.Packet(profile.id("playKeepAliveOut")).i64(packet.readLong()));
         } else if (id == profile.id("playPing")) {
-            send(new Buf(profile.id("playPongOut")).i32(packet.readInt()));
+            wire.send(new JoinBotWire.Packet(profile.id("playPongOut")).i32(packet.readInt()));
         } else if (id == profile.id("playLogin")) {
             joined = true;
             // Every login is a new world for the client: as the vanilla client, it says again that
@@ -287,7 +279,7 @@ public final class JoinBot {
             positionKnown = false;
             log("joined the world");
             if (!profile.configurationPhase()) {
-                send(clientInformation(profile.id("playClientInformationOut")));
+                wire.send(clientInformation(profile.id("playClientInformationOut")));
             }
         } else if (id == profile.id("playPlayerPosition")) {
             acceptTeleport(packet);
@@ -316,9 +308,9 @@ public final class JoinBot {
         } else if (id == profile.id("playContainerSetSlot")) {
             log(JoinBotWorld.containerSetSlot(packet, profile));
         } else if (id == profile.id("playChunkBatchFinished")) {
-            send(new Buf(profile.id("playChunkBatchReceivedOut")).f32(64.0f));
+            wire.send(new JoinBotWire.Packet(profile.id("playChunkBatchReceivedOut")).f32(64.0f));
         } else if (id == profile.id("playStartConfiguration")) {
-            send(new Buf(profile.id("playConfigurationAcknowledgedOut")));
+            wire.send(new JoinBotWire.Packet(profile.id("playConfigurationAcknowledgedOut")));
             phase = Phase.CONFIGURATION;
             // Play packets are not allowed in the configuration phase; the next teleport resumes them.
             positionKnown = false;
@@ -335,7 +327,7 @@ public final class JoinBot {
         float nyRot;
         float nxRot;
         if (profile.teleportIdFirst()) {
-            teleportId = readVarInt(packet);
+            teleportId = JoinBotWire.readVarInt(packet);
             nx = packet.readDouble();
             ny = packet.readDouble();
             nz = packet.readDouble();
@@ -352,7 +344,7 @@ public final class JoinBot {
             nyRot = packet.readFloat();
             nxRot = packet.readFloat();
             relatives = packet.readUnsignedByte();
-            teleportId = readVarInt(packet);
+            teleportId = JoinBotWire.readVarInt(packet);
         }
         // Bits 0 to 4 mark x, y, z, yaw and pitch as relative, on every supported version.
         x = (relatives & 1) != 0 ? x + nx : nx;
@@ -360,14 +352,14 @@ public final class JoinBot {
         z = (relatives & 4) != 0 ? z + nz : nz;
         yRot = (relatives & 8) != 0 ? yRot + nyRot : nyRot;
         xRot = (relatives & 16) != 0 ? xRot + nxRot : nxRot;
-        Buf accept = new Buf(profile.id("playAcceptTeleportationOut")).varInt(teleportId);
+        JoinBotWire.Packet accept = new JoinBotWire.Packet(profile.id("playAcceptTeleportationOut")).varInt(teleportId);
         if (profile.teleportAnswerHasPosition()) {
             accept.f64(x).f64(y).f64(z).f32(yRot).f32(xRot);
         }
-        send(accept);
+        wire.send(accept);
         log(String.format(java.util.Locale.ROOT, "at %.1f %.1f %.1f", x, y, z));
         if (profile.id("playPlayerLoadedOut") >= 0 && joined && !loadedSent) {
-            send(new Buf(profile.id("playPlayerLoadedOut")));
+            wire.send(new JoinBotWire.Packet(profile.id("playPlayerLoadedOut")));
             loadedSent = true;
         }
         positionKnown = true;
@@ -380,7 +372,7 @@ public final class JoinBot {
 
     /** Text components are JSON strings before 1.20.3 and network NBT from 1.20.3. */
     private JoinBotText readText(DataInputStream packet) throws IOException {
-        return profile.textIsNbt() ? JoinBotText.read(packet) : JoinBotText.ofJson(readString(packet));
+        return profile.textIsNbt() ? JoinBotText.read(packet) : JoinBotText.ofJson(JoinBotWire.readString(packet));
     }
 
     private static void logText(String channel, JoinBotText text) {
@@ -416,13 +408,13 @@ public final class JoinBot {
             log("cannot run a command (protocol " + profile.protocol() + ")");
             return;
         }
-        Buf packet = new Buf(packetId).string(command);
+        JoinBotWire.Packet packet = new JoinBotWire.Packet(packetId).string(command);
         if (profile.commandHasSignatures()) {
             // The time, the salt, no argument signature, and no message seen: an offset and 20 bits.
             packet.i64(System.currentTimeMillis()).i64(0).varInt(0).varInt(0);
             packet.u8(0).u8(0).u8(0);
         }
-        send(packet);
+        wire.send(packet);
         log("ran /" + command);
     }
 
@@ -440,7 +432,7 @@ public final class JoinBot {
         // BlockPos.asLong: 26 bits of x, 26 bits of z, 12 bits of y.
         long pos = ((long) (bx & 0x3FFFFFF) << 38) | ((long) (bz & 0x3FFFFFF) << 12) | (by & 0xFFF);
         // Main hand, face up (Direction ordinal 1), hit at the middle of the face, not inside.
-        Buf use = new Buf(packetId)
+        JoinBotWire.Packet use = new JoinBotWire.Packet(packetId)
                 .varInt(0)
                 .i64(pos)
                 .varInt(1)
@@ -451,13 +443,13 @@ public final class JoinBot {
         if (profile.hitHasWorldBorder()) {
             use.bool(false);
         }
-        send(use.varInt(++useSequence));
+        wire.send(use.varInt(++useSequence));
         log("used the held item on " + bx + " " + by + " " + bz);
     }
 
     /** Uses the item in the main hand on an entity, by its network id, as a right click does. */
     private void useItemOnEntity(int entityId) throws IOException {
-        Buf use = new Buf(profile.id("playInteractOut")).varInt(entityId);
+        JoinBotWire.Packet use = new JoinBotWire.Packet(profile.id("playInteractOut")).varInt(entityId);
         if (profile.interactionHasLocation()) {
             // Main hand, then where it hit: a single 0 is the zero vector.
             use.varInt(0).u8(0);
@@ -465,7 +457,7 @@ public final class JoinBot {
             // An interaction, not an attack, then the main hand.
             use.varInt(0).varInt(0);
         }
-        send(use.bool(false));
+        wire.send(use.bool(false));
         log("used the held item on entity " + entityId);
     }
 
@@ -491,7 +483,7 @@ public final class JoinBot {
      */
     private void sendPosition() throws IOException {
         // The last byte is 0, not on ground: a boolean, then a flag byte from 1.21.2.
-        send(new Buf(profile.id("playMovePlayerPosRotOut"))
+        wire.send(new JoinBotWire.Packet(profile.id("playMovePlayerPosRotOut"))
                 .f64(x)
                 .f64(y)
                 .f64(z)
@@ -501,13 +493,13 @@ public final class JoinBot {
         // From 1.21.2 the server accepts one position per client tick, and a client tick ends with this
         // packet.
         if (profile.id("playClientTickEndOut") >= 0) {
-            send(new Buf(profile.id("playClientTickEndOut")));
+            wire.send(new JoinBotWire.Packet(profile.id("playClientTickEndOut")));
         }
         lastMoveSent = System.currentTimeMillis();
     }
 
-    private Buf clientInformation(int packetId) {
-        Buf info = new Buf(packetId)
+    private JoinBotWire.Packet clientInformation(int packetId) {
+        JoinBotWire.Packet info = new JoinBotWire.Packet(packetId)
                 .string("en_us")
                 .u8(viewDistance)
                 .varInt(0)
@@ -527,198 +519,8 @@ public final class JoinBot {
         return EXIT_DISCONNECTED;
     }
 
-    private void send(Buf buf) throws IOException {
-        byte[] body = buf.bytes();
-        ByteArrayOutputStream frame = new ByteArrayOutputStream();
-        if (compressionThreshold >= 0) {
-            ByteArrayOutputStream inner = new ByteArrayOutputStream();
-            if (body.length >= compressionThreshold) {
-                writeVarInt(inner, body.length);
-                Deflater deflater = new Deflater();
-                deflater.setInput(body);
-                deflater.finish();
-                byte[] chunk = new byte[8192];
-                while (!deflater.finished()) {
-                    inner.write(chunk, 0, deflater.deflate(chunk));
-                }
-                deflater.end();
-            } else {
-                writeVarInt(inner, 0);
-                inner.write(body);
-            }
-            body = inner.toByteArray();
-        }
-        writeVarInt(frame, body.length);
-        frame.write(body);
-        out.write(frame.toByteArray());
-        out.flush();
-    }
-
-    private byte[] readPacket(int firstByte) throws IOException, DataFormatException {
-        int length = readVarInt(in, firstByte);
-        if (length < 0 || length > MAX_PACKET) {
-            throw new IOException("bad packet length " + length);
-        }
-        byte[] frame = new byte[length];
-        in.readFully(frame);
-        if (compressionThreshold < 0) {
-            return frame;
-        }
-        DataInputStream frameIn = new DataInputStream(new ByteArrayInputStream(frame));
-        int dataLength = readVarInt(frameIn);
-        byte[] rest = frameIn.readAllBytes();
-        if (dataLength == 0) {
-            return rest;
-        }
-        if (dataLength > MAX_PACKET) {
-            throw new IOException("bad uncompressed length " + dataLength);
-        }
-        Inflater inflater = new Inflater();
-        inflater.setInput(rest);
-        byte[] data = new byte[dataLength];
-        int done = 0;
-        while (done < dataLength && !inflater.finished()) {
-            int read = inflater.inflate(data, done, dataLength - done);
-            if (read == 0 && inflater.needsInput()) {
-                break;
-            }
-            done += read;
-        }
-        inflater.end();
-        if (done < dataLength) {
-            throw new IOException("compressed packet ended after " + done + " of " + dataLength + " bytes");
-        }
-        return data;
-    }
-
-    private static byte[] readExactly(DataInputStream input, int length) throws IOException {
-        byte[] bytes = input.readNBytes(length);
-        if (bytes.length < length) {
-            throw new EOFException();
-        }
-        return bytes;
-    }
-
-    private static String readString(DataInputStream input) throws IOException {
-        int length = readVarInt(input);
-        if (length < 0 || length > MAX_PACKET) {
-            throw new IOException("bad string length " + length);
-        }
-        return new String(readExactly(input, length), StandardCharsets.UTF_8);
-    }
-
-    static int readVarInt(InputStream input) throws IOException {
-        int first = input.read();
-        if (first < 0) {
-            throw new EOFException();
-        }
-        return readVarInt(input, first);
-    }
-
-    private static int readVarInt(InputStream input, int firstByte) throws IOException {
-        int value = 0;
-        int b = firstByte;
-        for (int shift = 0; shift < 35; shift += 7) {
-            if (shift > 0) {
-                b = input.read();
-                if (b < 0) {
-                    throw new EOFException();
-                }
-            }
-            value |= (b & 0x7f) << shift;
-            if ((b & 0x80) == 0) {
-                return value;
-            }
-        }
-        throw new IOException("VarInt too long");
-    }
-
-    private static void writeVarInt(OutputStream output, int value) throws IOException {
-        while ((value & ~0x7f) != 0) {
-            output.write((value & 0x7f) | 0x80);
-            value >>>= 7;
-        }
-        output.write(value);
-    }
-
     private static void log(String message) {
         System.out.println("[join-bot] " + message);
         System.out.flush();
-    }
-
-    /** A serverbound packet being built: its id, then its fields in protocol order. */
-    private static final class Buf {
-        private final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-
-        Buf(int packetId) {
-            if (packetId < 0) {
-                throw new IllegalStateException("packet not available in this protocol version");
-            }
-            varInt(packetId);
-        }
-
-        Buf varInt(int value) {
-            try {
-                writeVarInt(bytes, value);
-            } catch (IOException e) {
-                throw new IllegalStateException(e);
-            }
-            return this;
-        }
-
-        Buf string(String value) {
-            byte[] utf8 = value.getBytes(StandardCharsets.UTF_8);
-            varInt(utf8.length);
-            return raw(utf8);
-        }
-
-        Buf raw(byte[] value) {
-            bytes.write(value, 0, value.length);
-            return this;
-        }
-
-        Buf bool(boolean value) {
-            return u8(value ? 1 : 0);
-        }
-
-        Buf u8(int value) {
-            bytes.write(value);
-            return this;
-        }
-
-        Buf u16(int value) {
-            return u8(value >>> 8).u8(value & 0xff);
-        }
-
-        Buf i32(int value) {
-            return i64High(value, 4);
-        }
-
-        Buf i64(long value) {
-            return i64High(value, 8);
-        }
-
-        Buf f32(float value) {
-            return i32(Float.floatToIntBits(value));
-        }
-
-        Buf f64(double value) {
-            return i64(Double.doubleToLongBits(value));
-        }
-
-        Buf uuid(UUID value) {
-            return i64(value.getMostSignificantBits()).i64(value.getLeastSignificantBits());
-        }
-
-        private Buf i64High(long value, int size) {
-            for (int i = size - 1; i >= 0; i--) {
-                bytes.write((int) (value >>> (8 * i)) & 0xff);
-            }
-            return this;
-        }
-
-        byte[] bytes() {
-            return bytes.toByteArray();
-        }
     }
 }

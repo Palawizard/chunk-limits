@@ -41,41 +41,6 @@ $smokeRules = @'
 }
 '@
 
-function Get-SmokeConfigPath {
-    return Join-Path $serverDir "config/$($modProps['mod_id']).json"
-}
-
-function Write-SmokeConfig {
-    # Without a byte order mark, which Windows PowerShell 5.1 adds with -Encoding utf8.
-    param([string]$Text)
-    [System.IO.File]::WriteAllText((Get-SmokeConfigPath), $Text)
-}
-
-function Set-SmokeConfig {
-    # Writes the config and reloads it: the answer must give the number of its rules, then $Then, a
-    # pattern for the end of the line. Returns the answer.
-    param([string]$Text, [string]$Then = '')
-    Write-SmokeConfig $Text
-    $count = @(($Text | ConvertFrom-Json).rules).Count
-    $rules = if ($count -eq 1) { '1 rule' } else { "$count rules" }
-    return Invoke-SmokeRcon -Command 'chunklimits reload' -Pattern "^\[Chunk Limits\] Config reloaded: $rules\b$Then"
-}
-
-function New-SmokeDatapack {
-    # Writes a datapack with one file under data/chunklimits_smoke; the game's reload enables a new pack.
-    param([string]$Name, [string]$File, [string]$Text)
-    $pack = Join-Path $serverDir "smokeworld/datapacks/$Name"
-    $path = Join-Path $pack "data/chunklimits_smoke/$File"
-    New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force | Out-Null
-    [System.IO.File]::WriteAllText((Join-Path $pack 'pack.mcmeta'), (Get-SmokePackMeta $versionSettings $Name))
-    [System.IO.File]::WriteAllText($path, $Text)
-    Invoke-SmokeRcon -Command 'reload' -Pattern 'Reloading' | Out-Null
-}
-
-function Get-SmokeLogOffset {
-    return (Get-ServerLogText $serverDir).Length
-}
-
 function Get-SmokeDebugLogText {
     # The recount lines are at debug level, so only in debug.log.
     $debug = Join-Path $serverDir 'logs/debug.log'
@@ -86,68 +51,15 @@ function Get-SmokeDebugLogText {
 function Assert-SmokeNoDrift {
     # Waits for two recount passes done after $Offset of debug.log, and fails on any with drift.
     param([int]$Offset, [int]$Seconds = 60)
-    $deadline = (Get-Date).AddSeconds($Seconds)
-    while ($true) {
+    Wait-Smoke -Seconds $Seconds -Otherwise "Fewer than two recount passes done in $Seconds s." -Until {
         $text = Get-SmokeDebugLogText
         if ($text.Length -lt $Offset) { throw "debug.log is shorter than before the reload ($($text.Length) < $Offset characters): it was rotated or cut." }
         $passes = [regex]::Matches($text.Substring($Offset), 'recount pass done: \d+ chunks, (\d+) with drift')
         foreach ($pass in $passes) {
             if ($pass.Groups[1].Value -ne '0') { throw "A recount pass found drift: $($pass.Value)" }
         }
-        if ($passes.Count -ge 2) { return }
-        if ($script:serverProcess.HasExited) { throw 'The server stopped while waiting for two recount passes.' }
-        if ((Get-Date) -gt $deadline) { throw "Fewer than two recount passes done in $Seconds s." }
-        Start-Sleep -Milliseconds 500
-    }
-}
-
-function Wait-SmokeLog {
-    # Waits for a line of this boot's log after $Offset and returns its match.
-    param([string]$Pattern, [int]$Offset, [int]$Seconds = 30)
-    Wait-ServerLog -ServerDir $serverDir -Process $script:serverProcess -Pattern $Pattern -Seconds $Seconds -Offset $Offset
-    return [regex]::Match((Get-ServerLogText $serverDir).Substring($Offset), $Pattern)
-}
-
-function Send-SmokeBotRun {
-    # The client runs the command as the player, with the player's own permissions.
-    param([string]$Name, [string]$Command)
-    Invoke-SmokeRcon -Command "tellraw $Name `"joinbot:run $Command`"" -Pattern '^$' | Out-Null
-}
-
-function Get-SmokeCount {
-    # The count of a rule in the chunk of a block, from /chunklimits here run at that block.
-    param([int]$X, [int]$Z, [string]$Rule)
-    $answer = Invoke-SmokeRcon -Command "execute positioned $X 200 $Z run chunklimits here"
-    $found = [regex]::Match($answer, "(?m)^$Rule (\d+)/\d+")
-    if (-not $found.Success) { throw "here at $X $Z has no $Rule line: $answer" }
-    return [int]$found.Groups[1].Value
-}
-
-function Clear-SmokeWildEntities {
-    # The entities of the world generation, at any height, in the chunk and up to three chunks around it.
-    # -Around first loads the two chunks around it, for a chunk that players load: one generated later
-    # brings its animals, which can walk in.
-    param([int]$X, [int]$Z, [string[]]$Types = @('minecraft:cow'), [switch]$Around)
-    $area = "$($X - 32) $($Z - 32) $($X + 47) $($Z + 47)"
-    if ($Around) {
-        Invoke-SmokeRcon -Command "forceload add $area" -Pattern '^Marked .+ chunks' | Out-Null
-        Wait-SmokeLoaded @(foreach ($dx in -32, 0, 32) { foreach ($dz in -32, 0, 32) { "$($X + $dx) 0 $($Z + $dz)" } })
-    }
-    foreach ($type in $Types) {
-        Invoke-SmokeRcon -Command "kill @e[type=$type,x=$($X - 48),y=-64,z=$($Z - 48),dx=112,dy=400,dz=112]" -Pattern 'Killed|No entity was found' | Out-Null
-    }
-    # A killed mob counts until its 20-tick death animation ends.
-    Start-Sleep -Seconds 2
-    if ($Around) { Invoke-SmokeRcon -Command "forceload remove $area" -Pattern '^Unmarked .+ chunks' | Out-Null }
-}
-
-function Wait-SmokeCount {
-    param([int]$X, [int]$Z, [string]$Rule, [int]$Count, [int]$Seconds = 15)
-    $deadline = (Get-Date).AddSeconds($Seconds)
-    while (($last = Get-SmokeCount $X $Z $Rule) -ne $Count) {
-        if ((Get-Date) -gt $deadline) { throw "here at $X $Z gives $Rule $last, expected $Count after $Seconds s." }
-        Start-Sleep -Milliseconds 500
-    }
+        $passes.Count -ge 2
+    } | Out-Null
 }
 
 function Assert-SmokeAlertCount {
@@ -160,13 +72,11 @@ function Wait-SmokeSleep {
     # A player has this tag in its data only while it lies in a bed. $Retry runs before each look.
     param([bool]$Asleep, [string]$What, [scriptblock]$Retry = {})
     $tag = if ($versionSettings.Nbt1215) { 'sleeping_pos' } else { 'SleepingX' }
-    $deadline = (Get-Date).AddSeconds(15)
-    while ($true) {
+    Wait-Smoke -Milliseconds 0 -Otherwise "$What after 15 s." -Until {
         & $Retry
         Start-Sleep -Milliseconds 500
-        if (((Invoke-SmokeRcon -Command "data get entity StaffBot $tag") -match 'has the following entity data') -eq $Asleep) { return }
-        if ((Get-Date) -gt $deadline) { throw "$What after 15 s." }
-    }
+        ((Invoke-SmokeRcon -Command "data get entity StaffBot $tag") -match 'has the following entity data') -eq $Asleep
+    } | Out-Null
 }
 
 function Invoke-SmokeSleepingTeleport {
@@ -315,11 +225,9 @@ function Invoke-SmokeReloadedRules {
     $id = [int](Wait-SmokeLog -Offset $offset -Pattern '\[Chunk Limits\] #(\d+) hoppers 5/4 at minecraft:overworld \d+ 200 4040, chunk 252 252').Groups[1].Value
     Wait-JoinBotLog -Name 'StaffBot' -Pattern "chat: \[Chunk Limits\] #$id hoppers 5/4"
     Invoke-SmokeRcon -Command "forceload remove $area" -Pattern '^Unmarked .+ chunks' | Out-Null
-    $deadline = (Get-Date).AddSeconds(30)
-    while ((Invoke-SmokeRcon -Command 'execute if loaded 4040 200 4040' -Pattern '^Test (passed|failed)') -match '^Test passed') {
-        if ((Get-Date) -gt $deadline) { throw 'The far area is still loaded 30 s after forceload remove.' }
-        Start-Sleep -Milliseconds 500
-    }
+    Wait-Smoke -Seconds 30 -Otherwise 'The far area is still loaded 30 s after forceload remove.' -Until {
+        (Invoke-SmokeRcon -Command 'execute if loaded 4040 200 4040' -Pattern '^Test (passed|failed)') -match '^Test failed'
+    } | Out-Null
     Invoke-SmokeRcon -Command "forceload add $area" -Pattern '^Marked .+ chunks' | Out-Null
     Wait-SmokeLoaded @('4040 200 4040')
     Wait-SmokeCount -X 4040 -Z 4040 -Rule 'hoppers' -Count 5
@@ -417,18 +325,16 @@ function Invoke-SmokeReloadedRules {
     Invoke-SmokeRcon -Command 'setblock 4070 209 4070 minecraft:redstone_block' -Pattern 'Changed the block' | Out-Null
     Invoke-SmokeRcon -Command 'setblock 4070 210 4070 minecraft:activator_rail' -Pattern 'Changed the block' | Out-Null
     Invoke-SmokeRcon -Command 'summon minecraft:command_block_minecart 4070.5 210 4070.5 {Command:"chunklimits status",Tags:["cq_minecart"]}' -Pattern 'Summoned' | Out-Null
-    $deadline = (Get-Date).AddSeconds(10)
-    while ((Invoke-SmokeRcon -Command 'data get entity @e[tag=cq_minecart,limit=1] LastOutput') -notmatch 'kept incidents') {
-        if ((Get-Date) -gt $deadline) { throw 'The command block minecart did not run chunklimits status in 10 s.' }
-        Start-Sleep -Milliseconds 500
-    }
+    Wait-Smoke -Seconds 10 -Otherwise 'The command block minecart did not run chunklimits status in 10 s.' -Until {
+        (Invoke-SmokeRcon -Command 'data get entity @e[tag=cq_minecart,limit=1] LastOutput') -match 'kept incidents'
+    } | Out-Null
     Invoke-SmokeRcon -Command 'data merge entity @e[tag=cq_minecart,limit=1] {Command:"chunklimits reload"}' -Pattern 'Modified entity data' | Out-Null
-    $deadline = (Get-Date).AddSeconds(10)
-    while (($output = Invoke-SmokeRcon -Command 'data get entity @e[tag=cq_minecart,limit=1] LastOutput') -notmatch '"?text"?: ?"reload".*command\.context\.here') {
-        if ($output -match 'Config reloaded') { throw "A command block minecart (op level 2) reloaded the config: $output" }
-        if ((Get-Date) -gt $deadline) { throw "The command block minecart was not refused chunklimits reload in 10 s: $output" }
-        Start-Sleep -Milliseconds 500
-    }
+    $seen = @{}
+    Wait-Smoke -Seconds 10 -Otherwise { "The command block minecart was not refused chunklimits reload in 10 s: $($seen.Output)" } -Until {
+        $seen.Output = Invoke-SmokeRcon -Command 'data get entity @e[tag=cq_minecart,limit=1] LastOutput'
+        if ($seen.Output -match 'Config reloaded') { throw "A command block minecart (op level 2) reloaded the config: $($seen.Output)" }
+        $seen.Output -match '"?text"?: ?"reload".*command\.context\.here'
+    } | Out-Null
     Invoke-SmokeRcon -Command 'kill @e[tag=cq_minecart]' -Pattern 'Killed' | Out-Null
     Write-Host '  a command block minecart ran chunklimits status and was refused chunklimits reload (op level 3)'
 }

@@ -75,11 +75,18 @@ function Set-JarText {
     try { $writer.Write(($text -replace $Pattern, $New)) } finally { $writer.Dispose() }
 }
 
+function Set-MinecraftRange {
+    # Opens the Minecraft range of a Forge or NeoForge JAR; the range of the loader stays.
+    param([System.IO.Compression.ZipArchive]$Zip)
+    $toml = @('META-INF/neoforge.mods.toml', 'META-INF/mods.toml' | Where-Object { $Zip.GetEntry($_) })[0]
+    Set-JarText $Zip $toml '(modId = "minecraft"[^\[]*versionRange = ")[^"]*' '${1}[1.20,)'
+}
+
 $sourceJars = @(Get-ChildItem -LiteralPath $ArtifactsRoot -Recurse -Filter '*.jar' -File |
         Where-Object { $_.Name -like "*-$($modProps['mod_version']).jar" })
 if ($sourceJars.Count -eq 0) { throw "No release JAR under $ArtifactsRoot. Build the bands first." }
 $jarCounts = @{ All = $sourceJars.Count }
-foreach ($name in 'forge', 'fabric') { $jarCounts[$name] = @($sourceJars | Where-Object { $_.Name -like "*-$name-*" }).Count }
+foreach ($name in 'forge', 'neoforge', 'fabric') { $jarCounts[$name] = @($sourceJars | Where-Object { $_.Name -like "*-$name-*" }).Count }
 $jarCounts['refmap'] = @($sourceJars | Where-Object {
         $zip = [System.IO.Compression.ZipFile]::OpenRead($_.FullName)
         try { $zip.GetEntry("$modId.refmap.json") } finally { $zip.Dispose() }
@@ -115,6 +122,10 @@ try {
             Change = { param($zip) if ($zip.GetEntry("$modId.refmap.json")) { Remove-JarEntry $zip "$modId.refmap.json" } } }
         @{ Name = 'a Fabric JAR that accepts other Minecraft versions'; Expect = 'does not declare Minecraft'; Only = 'fabric'
             Change = { param($zip) if ($zip.GetEntry('fabric.mod.json')) { Set-JarText $zip 'fabric.mod.json' '"minecraft": "' '"minecraft": ">=' } } }
+        @{ Name = 'a Forge JAR that accepts other Minecraft versions'; Expect = 'does not declare Minecraft'; Only = 'forge'
+            Change = { param($zip) if (Test-ForgeJar $zip) { Set-MinecraftRange $zip } } }
+        @{ Name = 'a NeoForge JAR that accepts other Minecraft versions'; Expect = 'does not declare Minecraft'; Only = 'neoforge'
+            Change = { param($zip) if (-not (Test-ForgeJar $zip) -and -not $zip.GetEntry('fabric.mod.json')) { Set-MinecraftRange $zip } } }
         @{ Name = 'a Forge JAR whose manifest does not name the mixin config'; Expect = 'manifest has no MixinConfigs'; Only = 'forge'
             Change = { param($zip) if (Test-ForgeJar $zip) { Set-JarText $zip 'META-INF/MANIFEST.MF' '(?m)^MixinConfigs:.*\r?\n' '' } } }
     )

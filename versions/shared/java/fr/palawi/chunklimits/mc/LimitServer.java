@@ -304,15 +304,12 @@ public final class LimitServer {
             return;
         }
         DimensionCounts<BlockState, EntityType<?>> dimension = state.dimension(level);
-        int[] rules = dimension.entityRules(entity.getType());
-        if (rules.length == 0 || ChunkScan.exemption(entity).exempt()) {
-            ((CountedEntity) entity).chunklimits$count(null);
-            return;
-        }
         BlockPos pos = entity.blockPosition();
         long chunk = ChunkScan.chunkOf(pos);
-        ((CountedEntity) entity).chunklimits$count(new EntityCount(state, dimension, rules, chunk));
-        dimension.entityAdded(chunk, rules, pos.getX(), pos.getY(), pos.getZ(), state.now());
+        int[] rules = ChunkScan.mark(state, dimension, entity, chunk);
+        if (rules.length > 0) {
+            dimension.entityAdded(chunk, rules, pos.getX(), pos.getY(), pos.getZ(), state.now());
+        }
     }
 
     /** The entity's section changed; {@code sectionKey} is its new one. */

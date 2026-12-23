@@ -33,8 +33,8 @@ public final class Refusals {
             return false;
         }
         DimensionCounts<BlockState, EntityType<?>> dimension = state.dimension(level);
-        int[] rules = dimension.entityRules(entity.getType());
-        if (rules.length == 0 || ChunkScan.exemption(entity).exempt() || ridesAnAddedVehicle(entity, level)) {
+        int[] rules = ChunkScan.countingRules(dimension, entity);
+        if (rules.length == 0 || ridesAnAddedVehicle(entity, level)) {
             return false;
         }
         long chunk = ChunkScan.chunkOf(entity.blockPosition());
