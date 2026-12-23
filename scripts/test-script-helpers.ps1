@@ -291,9 +291,14 @@ Assert-That ($message -eq "The server stopped before RCON 'list'.") 'Invoke-Smok
 Assert-That ((Wait-Smoke -Otherwise 'too late' -Until { 'last line' }) -eq 'last line') 'Wait-Smoke still looks once at what a stopped server wrote'
 
 # The build takes the Java version and the Minecraft range of each JAR from the matrix, and so does the
-# check of the JARs: an error there would show in neither.
+# check of the JARs: an error there would show in neither. The table of docs/SUPPORT.md is written by hand.
 $unordered = @()
 $wrongJava = @()
+$inMatrix = @()
+$inTable = @(foreach ($line in (Get-Content -LiteralPath (Join-Path $ProjectRoot 'docs/SUPPORT.md'))) {
+        $cells = @($line.Trim('|') -split '\|' | ForEach-Object { $_.Trim() })
+        if ($cells.Count -eq 6 -and $cells[4] -match '^(Forge|NeoForge|Fabric) ') { "$($cells[1]) $($Matches[1]): $($cells[2]) on Java $($cells[3])" }
+    })
 foreach ($band in (Get-VersionMatrix).bands) {
     foreach ($loader in (Get-LoaderNames $band)) {
         $patches = @(Get-LoaderPatches $band $band.loaders.$loader)
@@ -301,10 +306,13 @@ foreach ($band in (Get-VersionMatrix).bands) {
         if (($patches -join ' ') -ne ($sorted -join ' ')) { $unordered += "$($band.id) $loader" }
         $java = @($patches | ForEach-Object { (Get-MinecraftVersionSettings $_).Java } | Select-Object -Unique)
         if ($java.Count -ne 1 -or $java[0] -ne $band.java) { $wrongJava += "$($band.id) $loader" }
+        $inMatrix += "$($band.compileTarget) ${loader}: $($patches -join ', ') on Java $($band.java)"
     }
 }
 Assert-That ($unordered.Count -eq 0) "the version matrix lists the patches of each JAR oldest first$(if ($unordered) { ", not of: $($unordered -join ', ')" })"
 Assert-That ($wrongJava.Count -eq 0) "the version matrix has the Java of each Minecraft version$(if ($wrongJava) { ", not for: $($wrongJava -join ', ')" })"
+$apart = @(Compare-Object $inMatrix $inTable | ForEach-Object { "$($_.InputObject) $(if ($_.SideIndicator -eq '<=') { '(matrix)' } else { '(table)' })" })
+Assert-That ($apart.Count -eq 0) "the version matrix and the table of docs/SUPPORT.md have the same JARs$(if ($apart) { ", not: $($apart -join '; ')" })"
 
 if ($failures -gt 0) { throw "$failures script helper test(s) failed." }
 Write-Host 'Script helpers behave as expected.' -ForegroundColor Green
