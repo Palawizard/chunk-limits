@@ -210,7 +210,7 @@ jobs:
           # is tried again, and the files of the first try are kept, except the Maven files of ForgeGradle 7:
           # it saves an error page as a JAR and would use it again. Only a failed Forge build deletes them, as
           # the job then downloads them again: they are part of the cache it saves.
-          refused='Received status code (429|5[0-9][0-9])|Could not (GET|HEAD|download|get resource) |zip END header not found|was not found in any of the following sources|Server returned HTTP response code: (429|5[0-9][0-9])|Downloading from .* failed: timeout|Exception in thread "main" (java\.net\.|javax\.net\.ssl\.)|Verification of Gradle distribution failed'
+          refused='Received status code (429|5[0-9][0-9])|Could not (GET|HEAD|download|get resource) |zip END header not found|was not found in any of the following sources|Server returned HTTP response code: (429|5[0-9][0-9])|Downloading from .* failed: timeout|Exception in thread "main" (java\.net\.|javax\.net\.ssl\.|java\.io\.IOException: Premature EOF)|Verification of Gradle distribution failed'
           build() {
             for wait in 30 60 0; do
               if ./gradlew clean build --no-daemon -Dorg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64,JAVA_HOME_21_X64,JAVA_HOME_25_X64 < /dev/null 2>&1 | tee "$RUNNER_TEMP/build.log"; then return 0; fi
