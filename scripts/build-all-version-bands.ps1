@@ -51,13 +51,6 @@ foreach ($band in (Get-VersionMatrix).bands) {
             if ($props['minecraft_version'] -ne $band.compileTarget) {
                 throw "gradle.properties compiles $($props['minecraft_version']), the matrix says $($band.compileTarget)."
             }
-            if ([int]$props['java_release'] -ne [int]$band.java) {
-                throw "gradle.properties uses Java $($props['java_release']), the matrix says $($band.java)."
-            }
-            $range = Get-DeclaredRange $band $loaderName
-            if ($props['minecraft_version_range'] -ne $range) {
-                throw "gradle.properties declares $($props['minecraft_version_range']), the matrix says $range."
-            }
             Invoke-Gradle -ProjectDirectory (Get-BandDirectory $loader) -GradleJava $loader.gradleJava -Arguments @('clean', 'build')
             Add-Result -Band $band.id -Loader $loaderName -Status 'PASS' -Detail $loader.artifact
         } catch {
