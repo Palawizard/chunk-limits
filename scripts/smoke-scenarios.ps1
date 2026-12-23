@@ -17,6 +17,7 @@
 # is paused, as it is empty: the commands still answer, and the mod's own clock stops with the levels.
 # Works on Windows PowerShell 5.1 and on PowerShell 7.
 
+. (Join-Path $PSScriptRoot 'smoke-scenario-helpers.ps1')
 . (Join-Path $PSScriptRoot 'smoke-limits.ps1')
 . (Join-Path $PSScriptRoot 'smoke-actions.ps1')
 . (Join-Path $PSScriptRoot 'smoke-spawns.ps1')
@@ -27,124 +28,6 @@ function Get-SmokeServerProperties {
     # Operators get level 2, the staff level: /chunklimits reload, at level 3, stays refused to them.
     # Command blocks, minecarts included, run only when enabled.
     return @('op-permission-level=2', 'enable-command-block=true')
-}
-
-function Invoke-SmokeRcon {
-    param([string]$Command, [string]$Pattern)
-    $silent = $Loader -eq 'forge' -and $versionSettings.ForgeSilentRcon
-    $answer = Invoke-Rcon -Port $RconPort -Password $rconPassword -Command $Command -Retries 30 -SilentWhenEmpty:$silent
-    if ($Pattern -and $answer -notmatch $Pattern) { throw "RCON '$Command' answered '$answer', expected /$Pattern/." }
-    return $answer
-}
-
-function Set-SmokeGameRule {
-    param([string]$Rule, [ValidateSet('true', 'false')][string]$Value)
-    $name = Get-SmokeGameRule $versionSettings $Rule
-    Invoke-SmokeRcon -Command "gamerule $name $Value" -Pattern "$name.* is now set to:? $Value$" | Out-Null
-}
-
-function Add-SmokeExpectedError {
-    # Declares an error the scene causes on purpose, a pattern of its whole log line: Get-SmokeVerdict
-    # wants it in the log of this boot and does not count it as a problem.
-    param([string]$Pattern)
-    $script:expectedErrors.Add($Pattern)
-}
-
-function Wait-SmokeHook {
-    param([string]$Hook, [int]$Seconds = 60)
-    $pattern = "\[$($modProps['mod_id'])\] hook $([regex]::Escape($Hook)) reached"
-    try {
-        Wait-ServerLog -ServerDir $serverDir -Process $script:serverProcess -Pattern $pattern -Seconds $Seconds
-    } catch {
-        $botLog = Get-JoinBotLog $serverDir 'SmokeBot'
-        if ($botLog) { throw "$($_.Exception.Message) Join bot log:$([Environment]::NewLine)$botLog" }
-        throw
-    }
-    Write-Host "  hook $Hook reached"
-}
-
-function Test-SmokeHook {
-    # Whether the hook is reached within $Seconds. A server that stops meanwhile still throws.
-    param([string]$Hook, [int]$Seconds)
-    $pattern = "\[$($modProps['mod_id'])\] hook $([regex]::Escape($Hook)) reached"
-    $deadline = (Get-Date).AddSeconds($Seconds)
-    while ((Get-ServerLogText $serverDir) -notmatch $pattern) {
-        if ($script:serverProcess.HasExited) { throw "The server stopped while waiting for the hook $Hook." }
-        if ((Get-Date) -gt $deadline) { return $false }
-        Start-Sleep -Milliseconds 500
-    }
-    Write-Host "  hook $Hook reached"
-    return $true
-}
-
-function Wait-SmokeLoaded {
-    # forceload returns before the chunks are loaded; the steps after it need them loaded.
-    param([string[]]$Positions, [int]$Seconds = 60)
-    $deadline = (Get-Date).AddSeconds($Seconds)
-    foreach ($position in $Positions) {
-        while ((Invoke-SmokeRcon -Command "execute if loaded $position") -notmatch '^Test passed') {
-            if ((Get-Date) -gt $deadline) { throw "The block at $position is not loaded after $Seconds s." }
-            Start-Sleep -Milliseconds 500
-        }
-    }
-}
-
-function Clear-SmokeWildHoppers {
-    # The random world can have hoppers of its own in a loaded chunk, those of a trial chamber (from 1.21)
-    # for one. A count started by a reload only finds them once the recount gets to the chunk.
-    param([int]$X, [int]$Z)
-    foreach ($y in -64, 64, 192) {
-        Invoke-SmokeRcon -Command "fill $X $y $Z $($X + 15) $($y + 127) $($Z + 15) minecraft:air replace minecraft:hopper" -Pattern 'Successfully filled|No blocks were filled' | Out-Null
-    }
-}
-
-function Wait-JoinBotLog {
-    param([string]$Pattern, [int]$Seconds = 30, [string]$Name = 'SmokeBot')
-    $deadline = (Get-Date).AddSeconds($Seconds)
-    $process = $script:joinBots[$Name]
-    while ($true) {
-        # Read before the log: once WaitForExit returns, a client that left has written all of it.
-        $exited = $process -and $process.HasExited
-        if ($exited) { $process.WaitForExit() }
-        if ((Get-JoinBotLog $serverDir $Name) -match $Pattern) { return }
-        if ($exited) {
-            $errors = (Get-Content -LiteralPath (Join-Path $serverDir "bot-$Name.err.log") -Tail 20 -ErrorAction SilentlyContinue) -join [Environment]::NewLine
-            throw "The join bot $Name stopped (exit code $($process.ExitCode)) before its log had '$Pattern': $(Get-JoinBotLog $serverDir $Name)$([Environment]::NewLine)$errors"
-        }
-        if ((Get-Date) -gt $deadline) { throw "The join bot log of $Name has no '$Pattern' after $Seconds s." }
-        Start-Sleep -Milliseconds 250
-    }
-}
-
-function Wait-JoinBotSettled {
-    # After a teleport the client reports its position at once. When that report reaches the server
-    # before its next tick, the server measures the move from the position of its last tick, finds
-    # it too quick and sends the player back with a new teleport; until the client confirms it, the
-    # server ignores the use of an item on a block. Settled: no new teleport for one second.
-    param([int]$Seconds = 10, [string]$Name = 'SmokeBot')
-    $deadline = (Get-Date).AddSeconds($Seconds)
-    $teleports = -1
-    while ($true) {
-        $count = ([regex]::Matches((Get-JoinBotLog $serverDir $Name), '(?m)^\[join-bot\] at ')).Count
-        if ($count -eq $teleports) { return }
-        if ((Get-Date) -gt $deadline) { throw "The join bot $Name was still being teleported after $Seconds s." }
-        $teleports = $count
-        Start-Sleep -Seconds 1
-    }
-}
-
-function Invoke-SmokeBotCommand {
-    # Runs a command as the player, through RCON: the player's position and '@s', the console's
-    # output and permission level.
-    param([string]$Name, [string]$Command, [string]$Pattern)
-    return Invoke-SmokeRcon -Command "execute as $Name at @s run $Command" -Pattern $Pattern
-}
-
-function Get-SmokeProtocolId {
-    # The protocol id the join bot logs for an entity type, an item or a block (default state).
-    param([ValidateSet('entity', 'item', 'block')][string]$Kind, [string]$Id)
-    $answer = Invoke-SmokeRcon -Command "cqtest id $Kind $Id" -Pattern "^$Kind $([regex]::Escape($Id)) \d+$"
-    return [int]($answer -split ' ')[-1]
 }
 
 function Invoke-SmokeHarness {

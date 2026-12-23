@@ -14,14 +14,11 @@ function Wait-SmokeSparedSpawn {
     # Waits for a mob in the chunk of Invoke-SmokeSpawns, kills it, and checks none of the rule was
     # refused after $Offset. The box starts at the platform: wild mobs can live on the ground below.
     param([string]$Rule, [string]$Type, [int]$Offset, [string]$What)
-    $deadline = (Get-Date).AddSeconds(15)
-    while ($true) {
+    Wait-Smoke -Milliseconds 250 -Otherwise "Not there after 15 s: $What." -Until {
         $killed = Invoke-SmokeRcon -Command "kill @e[type=$Type,x=4192,y=190,z=4000,dx=16,dy=40,dz=16]" -Pattern '^Killed|^No entity was found'
         if ((Get-ServerLogText $serverDir).Substring($Offset) -match "Refused \d+ $Rule") { throw "Refused: $What." }
-        if ($killed -match '^Killed') { return }
-        if ((Get-Date) -gt $deadline) { throw "Not there after 15 s: $What." }
-        Start-Sleep -Milliseconds 250
-    }
+        $killed -match '^Killed'
+    } | Out-Null
 }
 
 function Invoke-SmokeHatching {
@@ -194,20 +191,17 @@ function Invoke-SmokeSpawns {
     Invoke-SmokeRcon -Command 'setblock 4202 200 4008 minecraft:jukebox' -Pattern 'Changed the block' | Out-Null
     Invoke-SmokeRcon -Command 'item replace entity PlainBot weapon.mainhand with minecraft:music_disc_cat' -Pattern '^Replaced (a|1) slot' | Out-Null
     Send-SmokeBotUse -Name 'PlainBot' -X 4202 -Y 200 -Z 4008
-    $deadline = (Get-Date).AddSeconds(15)
-    while ((Invoke-SmokeRcon -Command 'data get block 4202 200 4008 RecordItem') -notmatch 'music_disc_cat') {
-        if ((Get-Date) -gt $deadline) { throw 'PlainBot did not put its disc in the jukebox in 15 s.' }
-        Start-Sleep -Milliseconds 250
-    }
+    Wait-Smoke -Milliseconds 250 -Otherwise 'PlainBot did not put its disc in the jukebox in 15 s.' -Until {
+        (Invoke-SmokeRcon -Command 'data get block 4202 200 4008 RecordItem') -match 'music_disc_cat'
+    } | Out-Null
     Invoke-SmokeRcon -Command 'item replace entity PlainBot weapon.mainhand with minecraft:amethyst_shard 64' -Pattern '^Replaced (a|1) slot' | Out-Null
-    $deadline = (Get-Date).AddSeconds(30)
-    do {
-        if ((Get-Date) -gt $deadline) { throw 'The allay was not duplicated in 30 s.' }
+    Wait-Smoke -Seconds 30 -Milliseconds 0 -Otherwise 'The allay was not duplicated in 30 s.' -Until {
         Send-SmokeBotUseOnEntity -Name 'PlainBot' -Offset $botOffset -Type 'minecraft:allay' -At '4200.5 201.0 4005.5'
         Start-Sleep -Milliseconds 500
         $allays = Invoke-SmokeRcon -Command "execute if entity @e[type=minecraft:allay,$box]" -Pattern '^Test (passed|failed)'
         if ((Get-ServerLogText $serverDir).Substring($offset) -match 'Refused \d+ allays') { throw 'The duplicated allay was refused.' }
-    } until ($allays -match 'count: 2\b')
+        $allays -match 'count: 2\b'
+    } | Out-Null
     Wait-SmokeCount -X $x0 -Z $z0 -Rule 'allays' -Count 2
     Invoke-SmokeRcon -Command "kill @e[type=minecraft:allay,$box]" -Pattern 'Killed' | Out-Null
     Invoke-SmokeRcon -Command 'setblock 4202 200 4008 minecraft:air' -Pattern 'Changed the block' | Out-Null

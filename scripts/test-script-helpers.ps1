@@ -1,10 +1,12 @@
 # Tests the helpers of common.ps1 whose behaviour differs between Windows PowerShell 5.1 and
-# PowerShell 7, the retry rule of the RCON client and the verdict of a smoke boot. CI runs it
+# PowerShell 7, the retry rule of the RCON client, the wait of the smoke scenarios and the verdict of a
+# smoke boot. CI runs it
 # with both.
 
 . (Join-Path $PSScriptRoot 'common.ps1')
 . (Join-Path $PSScriptRoot 'smoke-helpers.ps1')
 . (Join-Path $PSScriptRoot 'smoke-versions.ps1')
+. (Join-Path $PSScriptRoot 'smoke-scenario-helpers.ps1')
 $failures = 0
 function Assert-That {
     param([bool]$Condition, [string]$Name)
@@ -266,5 +268,20 @@ try {
 } finally {
     Remove-Item -LiteralPath $dir -Recurse -Force
 }
+
+# Wait-Smoke only reads HasExited of the server process.
+$script:serverProcess = [pscustomobject]@{ HasExited = $false }
+$looks = @{ Done = 0 }
+$answer = Wait-Smoke -Milliseconds 10 -Otherwise 'too late' -Until { $looks.Done++; if ($looks.Done -eq 3) { 'found' } }
+Assert-That ($answer -eq 'found' -and $looks.Done -eq 3) 'Wait-Smoke looks again until there is an answer and returns it'
+$seen = @{}
+$message = Get-ErrorMessage { Wait-Smoke -Seconds 0 -Milliseconds 10 -Otherwise { "last seen $($seen.Last)" } -Until { $seen.Last = 7; $false } }
+Assert-That ($message -eq 'last seen 7') 'Wait-Smoke fails after its time with what was seen last'
+Assert-That ((Wait-Smoke -Seconds 0 -Milliseconds 10 -Until { $false }) -eq $false) 'Wait-Smoke without an error to throw returns $false after its time'
+$script:serverProcess.HasExited = $true
+$message = Get-ErrorMessage { Wait-Smoke -Seconds 60 -Otherwise 'too late' -Until { $false } }
+Assert-That ($message -like 'The server stopped during a wait for:*') 'Wait-Smoke fails at once when the server stopped'
+Assert-That ((Wait-Smoke -Otherwise 'too late' -Until { 'last line' }) -eq 'last line') 'Wait-Smoke still looks once at what a stopped server wrote'
+
 if ($failures -gt 0) { throw "$failures script helper test(s) failed." }
 Write-Host 'Script helpers behave as expected.' -ForegroundColor Green
