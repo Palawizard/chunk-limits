@@ -282,8 +282,12 @@ Assert-That ($message -like 'Not there after 0 s:*') 'Wait-Smoke fails after its
 $message = Get-ErrorMessage { Wait-Smoke -Seconds 0 -Milliseconds 10 -Otherwise 'too late' -Until { 'left over'; $false } }
 Assert-That ($message -like 'A wait got 2 values*') 'Wait-Smoke refuses a block that gives more than its answer'
 $script:serverProcess.HasExited = $true
-$message = Get-ErrorMessage { Wait-Smoke -Seconds 60 -Otherwise 'too late' -Until { $false } }
-Assert-That ($message -like 'The server stopped during a wait for:*') 'Wait-Smoke fails at once when the server stopped'
+$message = Get-ErrorMessage { Wait-Smoke -Seconds 60 -Otherwise 'No door.' -Until { $false } }
+Assert-That ($message -eq 'The server stopped during a wait. No door.') 'Wait-Smoke fails at once when the server stopped and says what it waited for'
+$message = Get-ErrorMessage { Wait-Smoke -Seconds 60 -OrFalse -Until { $false } }
+Assert-That ($message -like 'The server stopped during a wait.*') 'Wait-Smoke fails when the server stopped even when asked for $false'
+$message = Get-ErrorMessage { Wait-Smoke -Seconds 60 -Otherwise 'too late' -Until { Invoke-SmokeRcon -Command 'list' } }
+Assert-That ($message -eq "The server stopped before RCON 'list'.") 'Invoke-SmokeRcon does not try to reach a stopped server'
 Assert-That ((Wait-Smoke -Otherwise 'too late' -Until { 'last line' }) -eq 'last line') 'Wait-Smoke still looks once at what a stopped server wrote'
 
 # The build takes the Java version and the Minecraft range of each JAR from the matrix, and so does the

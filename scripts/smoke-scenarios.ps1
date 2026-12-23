@@ -33,13 +33,10 @@ function Get-SmokeServerProperties {
 function Wait-SmokeHook {
     param([string]$Hook, [int]$Seconds = 60)
     $pattern = "\[$($modProps['mod_id'])\] hook $([regex]::Escape($Hook)) reached"
-    try {
-        Wait-ServerLog -ServerDir $serverDir -Process $script:serverProcess -Pattern $pattern -Seconds $Seconds
-    } catch {
+    Wait-Smoke -Seconds $Seconds -Otherwise {
         $botLog = Get-JoinBotLog $serverDir 'SmokeBot'
-        if ($botLog) { throw "$($_.Exception.Message) Join bot log:$([Environment]::NewLine)$botLog" }
-        throw
-    }
+        "The hook $Hook was not reached in $Seconds s.$(if ($botLog) { " Join bot log:$([Environment]::NewLine)$botLog" })"
+    } -Until { (Get-ServerLogText $serverDir) -match $pattern } | Out-Null
     Write-Host "  hook $Hook reached"
 }
 
@@ -47,7 +44,7 @@ function Test-SmokeHook {
     # Whether the hook is reached within $Seconds. A server that stops meanwhile still throws.
     param([string]$Hook, [int]$Seconds)
     $pattern = "\[$($modProps['mod_id'])\] hook $([regex]::Escape($Hook)) reached"
-    $reached = Wait-Smoke -Seconds $Seconds -OrFalse -Until { (Get-ServerLogText $serverDir) -match $pattern }
+    $reached = Wait-Smoke -Seconds $Seconds -OrFalse -Otherwise "The hook $Hook was not reached." -Until { (Get-ServerLogText $serverDir) -match $pattern }
     if ($reached) { Write-Host "  hook $Hook reached" }
     return $reached
 }
@@ -117,7 +114,7 @@ function Invoke-SmokeJoin {
     $bot = Start-JoinBotProcess -JavaExe $JavaExe -ClassDir 'join-bot' -WorkDir $serverDir -Port $ServerPort `
         -Protocol $versionSettings.Protocol -Name 'SmokeBot' -StaySeconds 45 -ViewDistance 4
     try {
-        Wait-ServerLog -ServerDir $serverDir -Process $script:serverProcess -Pattern 'SmokeBot\[[^\]]*\] logged in' -Seconds 120 -Offset $offset
+        Wait-SmokeLog -Offset $offset -Pattern 'SmokeBot\[[^\]]*\] logged in' -Seconds 120 | Out-Null
         Invoke-SmokeRcon -Command 'execute at SmokeBot run tp SmokeBot ~ 250 ~' -Pattern 'Teleported' | Out-Null
         Wait-JoinBotLog -Pattern 'at -?\d+\.\d -?250\.0 -?\d+\.\d'
         Wait-JoinBotSettled
@@ -131,7 +128,7 @@ function Invoke-SmokeJoin {
         Invoke-SmokeHarness -Name 'SmokeBot'
         Invoke-SmokeRcon -Command 'tellraw SmokeBot "joinbot:leave"' -Pattern '^$' | Out-Null
         Assert-JoinBotLeft -Process $bot -WorkDir $serverDir -Name 'SmokeBot' -Seconds 60
-        Wait-ServerLog -ServerDir $serverDir -Process $script:serverProcess -Pattern 'SmokeBot lost connection' -Seconds 30 -Offset $offset
+        Wait-SmokeLog -Offset $offset -Pattern 'SmokeBot lost connection' | Out-Null
         Write-Host '  a vanilla client without the mod joined, used items and left normally'
     } finally {
         Stop-ProcessTree $bot

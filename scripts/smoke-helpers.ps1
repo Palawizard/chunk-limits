@@ -1,4 +1,4 @@
-# Helpers dot-sourced by prod-smoke.ps1 after common.ps1: server log waits, the verdict of a server boot, a small RCON client and
+# Helpers dot-sourced by prod-smoke.ps1 after common.ps1: the server log, the verdict of a server boot, a small RCON client and
 # the headless join client from testmod/join-bot. Works on Windows PowerShell 5.1 and on
 # PowerShell 7.
 
@@ -19,18 +19,6 @@ function Read-GrowingText {
 function Get-ServerLogText {
     param([string]$ServerDir)
     return Read-GrowingText (Join-Path $ServerDir 'logs/latest.log')
-}
-
-function Wait-ServerLog {
-    param([string]$ServerDir, [System.Diagnostics.Process]$Process, [string]$Pattern, [int]$Seconds, [int]$Offset = 0)
-    $deadline = (Get-Date).AddSeconds($Seconds)
-    while ((Get-Date) -lt $deadline) {
-        $text = Get-ServerLogText $ServerDir
-        if ($text.Length -gt $Offset -and $text.Substring($Offset) -match $Pattern) { return }
-        if ($Process.HasExited) { throw "The server stopped while waiting for '$Pattern'." }
-        Start-Sleep -Milliseconds 500
-    }
-    throw "The server log has no '$Pattern' after $Seconds s."
 }
 
 function Get-SmokeVerdict {

@@ -5,10 +5,10 @@
 # Works on Windows PowerShell 5.1 and on PowerShell 7.
 
 function Wait-Smoke {
-    # Runs $Until every $Milliseconds and returns its answer once it is true. Fails at once when the server
-    # stopped, and with $Otherwise, a text or a block that gives it, after $Seconds; with -OrFalse, returns
-    # $false then. $Until runs in a scope of its own: what $Otherwise reports goes through a hashtable, as a
-    # variable set in $Until is lost, and the names of the variables below hide the caller's.
+    # Runs $Until every $Milliseconds and returns its answer once it is true. Fails with $Otherwise, a text
+    # or a block that gives it, after $Seconds or as soon as the server stopped; with -OrFalse, returns
+    # $false after $Seconds. $Until runs in a scope of its own: what $Otherwise reports goes through a
+    # hashtable, as a variable set in $Until is lost, and the names of the variables below hide the caller's.
     param([scriptblock]$Until, [object]$Otherwise, [switch]$OrFalse, [int]$Seconds = 15, [int]$Milliseconds = 500)
     $deadline = (Get-Date).AddSeconds($Seconds)
     while ($true) {
@@ -18,11 +18,11 @@ function Wait-Smoke {
         # Two values are true whatever they are: the output of a command was left in the block.
         if ($answer.Count -gt 1) { throw "A wait got $($answer.Count) values instead of one from: $Until" }
         if ($answer.Count -eq 1 -and $answer[0]) { return $answer[0] }
-        if ($stopped) { throw "The server stopped during a wait for: $Until" }
-        if ((Get-Date) -gt $deadline) {
-            if ($OrFalse) { return $false }
+        if ($stopped -or (Get-Date) -gt $deadline) {
+            if ($OrFalse -and -not $stopped) { return $false }
             if ($Otherwise -is [scriptblock]) { $Otherwise = & $Otherwise }
             if (-not $Otherwise) { $Otherwise = "Not there after $Seconds s: $Until" }
+            if ($stopped) { throw "The server stopped during a wait. $Otherwise" }
             throw $Otherwise
         }
         Start-Sleep -Milliseconds $Milliseconds
@@ -31,6 +31,8 @@ function Wait-Smoke {
 
 function Invoke-SmokeRcon {
     param([string]$Command, [string]$Pattern)
+    # The connection is tried again for 30 s, which is no use once the server stopped.
+    if ($script:serverProcess.HasExited) { throw "The server stopped before RCON '$Command'." }
     $silent = $Loader -eq 'forge' -and $versionSettings.ForgeSilentRcon
     $answer = Invoke-Rcon -Port $RconPort -Password $rconPassword -Command $Command -Retries 30 -SilentWhenEmpty:$silent
     if ($Pattern -and $answer -notmatch $Pattern) { throw "RCON '$Command' answered '$answer', expected /$Pattern/." }
@@ -88,8 +90,13 @@ function Get-SmokeLogOffset {
 function Wait-SmokeLog {
     # Waits for a line of this boot's log after $Offset and returns its match.
     param([string]$Pattern, [int]$Offset, [int]$Seconds = 30)
-    Wait-ServerLog -ServerDir $serverDir -Process $script:serverProcess -Pattern $Pattern -Seconds $Seconds -Offset $Offset
-    return [regex]::Match((Get-ServerLogText $serverDir).Substring($Offset), $Pattern)
+    return Wait-Smoke -Seconds $Seconds -Otherwise "The server log has no '$Pattern' after $Seconds s." -Until {
+        $text = Get-ServerLogText $serverDir
+        if ($text.Length -gt $Offset) {
+            $found = [regex]::Match($text.Substring($Offset), $Pattern, 'IgnoreCase')
+            if ($found.Success) { $found }
+        }
+    }
 }
 
 function Wait-SmokeLoaded {
@@ -170,13 +177,15 @@ function Get-SmokeProtocolId {
 }
 
 function Wait-JoinBotLog {
-    param([string]$Pattern, [int]$Seconds = 30, [string]$Name = 'SmokeBot')
+    # Waits for a line of the client's log after $Offset. Fails at once when the client stopped.
+    param([string]$Pattern, [int]$Seconds = 30, [string]$Name = 'SmokeBot', [int]$Offset, [string]$Otherwise)
     $process = $script:joinBots[$Name]
-    Wait-Smoke -Seconds $Seconds -Milliseconds 250 -Otherwise "The join bot log of $Name has no '$Pattern' after $Seconds s." -Until {
+    if (-not $Otherwise) { $Otherwise = "The join bot log of $Name has no '$Pattern' after $Seconds s." }
+    Wait-Smoke -Seconds $Seconds -Milliseconds 250 -Otherwise $Otherwise -Until {
         # Read before the log: once WaitForExit returns, a client that left has written all of it.
         $exited = $process -and $process.HasExited
         if ($exited) { $process.WaitForExit() }
-        if ((Get-JoinBotLog $serverDir $Name) -match $Pattern) { return $true }
+        if ((Get-JoinBotLog $serverDir $Name).Substring($Offset) -match $Pattern) { return $true }
         if ($exited) {
             $errors = (Get-Content -LiteralPath (Join-Path $serverDir "bot-$Name.err.log") -Tail 20 -ErrorAction SilentlyContinue) -join [Environment]::NewLine
             throw "The join bot $Name stopped (exit code $($process.ExitCode)) before its log had '$Pattern': $(Get-JoinBotLog $serverDir $Name)$([Environment]::NewLine)$errors"
@@ -201,9 +210,7 @@ function Wait-JoinBotSettled {
 function Wait-SmokeBotLine {
     # What the server sent reaches the log of the client a little after the server's own answers.
     param([int]$Offset, [string]$Pattern, [string]$Otherwise, [string]$Name = 'PlainBot', [int]$Seconds = 15)
-    Wait-Smoke -Seconds $Seconds -Milliseconds 250 -Otherwise $Otherwise -Until {
-        (Get-JoinBotLog $serverDir $Name).Substring($Offset) -match $Pattern
-    } | Out-Null
+    Wait-JoinBotLog -Name $Name -Offset $Offset -Pattern $Pattern -Seconds $Seconds -Otherwise $Otherwise
 }
 
 function Move-SmokeBot {
