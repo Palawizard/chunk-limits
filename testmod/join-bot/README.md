@@ -6,6 +6,7 @@ It logs one line for each of:
 
 - a system message (`chat: <text>`) or an action bar message (`actionbar: <text>`), followed by the click events (`chat click: run_command /chunklimits tp 4`) and hover texts (`chat hover: <text>`) of its parts;
 - an entity added (`entity add <id> type <type id> at <x> <y> <z>`), given its data (`entity data <id> <hex>`, its first 256 bytes, not decoded) or removed (`entity remove <id>...`);
+- a team of the scoreboard added, removed or changed (`team <name> method <n> <hex>`, 0 for a new team and 1 for a removed one, then its first 256 bytes, not decoded);
 - a block update, alone or in a section update (`block <x> <y> <z> state <state id>`);
 - an inventory slot update (`slot container <id> slot <n> item <item id> count <n>`), or the whole inventory sent again (`content container <id> state <n> slots <n> items <slot>:<item id>*<count>...`, the slots that hold an item; from 1.20.5 on an item with added components ends the list with `unread from <slot>`).
 

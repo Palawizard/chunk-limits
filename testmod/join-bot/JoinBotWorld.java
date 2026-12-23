@@ -7,10 +7,11 @@ import java.util.Locale;
 
 /**
  * The world changes the smoke test checks on the client side, each turned into one log line:
- * entities added, given their data and removed, block updates, and inventory slot updates. Layouts
+ * entities added, given their data and removed, teams, block updates, and inventory slot updates. Layouts
  * are the same from 1.20.1 to 26.3 for what is read here, but for how an item is written
  * ({@link JoinBotProfile#itemHasNbt}) ({@code ClientboundAddEntityPacket},
  * {@code ClientboundSetEntityDataPacket}, {@code ClientboundRemoveEntitiesPacket},
+ * {@code ClientboundSetPlayerTeamPacket},
  * {@code ClientboundBlockUpdatePacket}, {@code ClientboundSectionBlocksUpdatePacket},
  * {@code ClientboundContainerSetSlotPacket}). Ids are the protocol ids of the registries (entity
  * types, items) and of block states; the smoke test gets them from the test mod. A packet is
@@ -36,6 +37,13 @@ final class JoinBotWorld {
     static String entityData(DataInputStream packet) throws IOException {
         int id = JoinBotWire.readVarInt(packet);
         return "entity data " + id + " " + HexFormat.of().formatHex(packet.readNBytes(MAX_DATA_BYTES));
+    }
+
+    /** The method is 0 for a new team and 1 for a removed one; its colour, members and the rest are not decoded. */
+    static String team(DataInputStream packet) throws IOException {
+        String name = JoinBotWire.readString(packet);
+        int method = packet.readUnsignedByte();
+        return "team " + name + " method " + method + " " + HexFormat.of().formatHex(packet.readNBytes(MAX_DATA_BYTES));
     }
 
     static String removeEntities(DataInputStream packet) throws IOException {
