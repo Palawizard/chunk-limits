@@ -24,7 +24,7 @@ By default it only reports. Refusing new mobs, refusing blocks placed by players
 - Required on the server only. Vanilla clients join.
 - Adds no blocks, items or registry entries. No dependencies beyond the loader, not even Fabric API on Fabric.
 
-Paper and Spigot servers have plugins for this, such as ChunkSpawnerLimiter and Insights. Chunk Limits is a mod for modded servers. It is in beta, for every Minecraft release from 1.20 to 26.3, on Forge, NeoForge (from 1.20.2) and Fabric, wherever the loader has a stable build (the exact list is in [docs/SUPPORT.md](docs/SUPPORT.md)).
+Paper and Spigot servers have plugins for this, such as ChunkSpawnerLimiter and Insights. Chunk Limits is a mod for modded servers. It runs on every Minecraft release from 1.20 to 26.3, on Forge, NeoForge (from 1.20.2) and Fabric, wherever the loader has a stable build (the exact list is in [docs/SUPPORT.md](docs/SUPPORT.md)).
 
 ## Installation
 
